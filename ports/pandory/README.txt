@@ -1,0 +1,37 @@
+Marvel vs. Capcom 2 (arcade, NAOMI) on the Pandory DX
+=====================================================
+A matching decompilation of the arcade game, by gibletto:
+  https://github.com/gibletto/mvc2-naomi-dc
+This is a test build of the port (branch pandorydx of Poligraf/mvc2-naomi-dc).
+
+WHAT YOU ADD
+  Your own ROM set, MAME's mvsc2.zip, here:
+    <card>/pandory/mvc2/roms/mvsc2/mvsc2.zip
+  (make the two folders roms and mvsc2 if they are not there). No ROM is shipped.
+
+FIRST START
+  The first start unpacks the ROM set into one 128 MB file, roms/mvsc2/mvsc2.bin,
+  beside the zip. It takes a while. Do not switch off. The card needs 150 MB free.
+
+CONTROLS (player 1 / player 2)
+  Directions: arrows / PageUp PageDown Home End
+  Light punch: E / O       Heavy punch: B / L
+  Light kick:  F / P       Heavy kick:  C / M
+  Assist 1:    A / K       Assist 2:    D / N      (the columns of the cabinet's Mortal Kombat layout)
+  Start: 1 / 2     Coin: 5 / 6 (the launcher starts the game in free play: Start alone is enough)
+  Menu (settings/test): press Start 1 and Start 2 together.
+  Quit: hold Start and Assist 2 (1 + D for player 1, 2 + N for player 2).
+
+FILES IT CREATES
+  mvc2.log (the log), mvc2.cfg (settings), roms/mvsc2/mvsc2.bin (see above), saves.
+  An empty file named "nolog" in this folder stops the log.
+
+SWITCHES (set in roms_pandory/scripts/mvc2.sh)
+  MVC2_FREEPLAY=0   coins needed        MVC2_STATS=300   frame timing in the log every 300 frames
+  MVC2_PIPE=0       draw on the game's thread    MVC2_GL_CPU=n    pin the drawing thread to core n
+
+NOT DONE / UNKNOWN
+  The picture is drawn by OpenGL through gl4es on the Mali-400, in a thread of its own; the sound has a thread of its own.
+  Whether it holds 60 fps is not measured yet: send back the "mvc2.log". 1280x720 and the Dreamcast version are not done.
+
+Licence: AGPL-3.0 (LICENSE.txt). Built with Linaro GCC 6.3.1 against SDL 2.0.7.
