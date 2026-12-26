@@ -7,7 +7,7 @@
 #include "naomi_host.h"
 
 #define ES(X) \
-    X(void, Viewport, (int, int, int, int)) X(void, ClearColor, (float, float, float, float)) X(void, ClearDepthf, (float)) \
+    X(void, Viewport, (int, int, int, int)) X(void, Scissor, (int, int, int, int)) X(void, ClearColor, (float, float, float, float)) X(void, ClearDepthf, (float)) \
     X(void, ClearStencil, (int)) X(void, Clear, (unsigned)) X(void, Enable, (unsigned)) X(void, Disable, (unsigned)) \
     X(void, DepthFunc, (unsigned)) X(void, DepthMask, (unsigned char)) X(void, BlendFunc, (unsigned, unsigned)) \
     X(void, GenTextures, (int, unsigned*)) X(void, DeleteTextures, (int, const unsigned*)) X(void, BindTexture, (unsigned, unsigned)) \
@@ -345,6 +345,14 @@ static void draw(const PG_DRW* d) {
     }
 }
 
+/* the picture's corner on the screen; bars: the screen shows past it */
+static int at_x, at_y, at_w, at_h, bars;
+
+void pg_back_place(int screen_w, int screen_h, int x, int y, int w, int h) {
+    at_x = x, at_y = y, at_w = w, at_h = h;
+    bars = x > 0 || y > 0 || w < screen_w || h < screen_h;
+}
+
 static void run(const PG_FRAME* f, const PG_BUF* b, const uint8_t* v, const uint8_t* ix, uint32_t* base, int* cleared) {
     size_t at = 0;
     while (at < b->n) {
@@ -399,7 +407,7 @@ static void run(const PG_FRAME* f, const PG_BUF* b, const uint8_t* v, const uint
         }
         case PG_VIEW: {
             const PG_VW* o = (const PG_VW*)h;
-            glViewport(0, 0, o->w, o->h_);
+            glViewport(at_x, at_y, o->w, o->h_);
             memcpy(view, o->m, sizeof view);
             break;
         }
@@ -425,6 +433,18 @@ void pg_back_play(const PG_FRAME* f) {
     const uint8_t *v = f->verts.p, *ix = f->idx.p;
     uint32_t base = ~0u;
     int cleared = 0;
+    if (bars) {
+        /* the whole screen black every frame (each of the screen's buffers comes round with an old picture), then the
+           picture's own clears inside its place */
+        now.mask = 1;
+        glDepthMask(1);
+        glDisable(0x0C11);
+        glClearColor(0, 0, 0, 1);
+        glClearDepthf(1);
+        glClear(0x4500);
+        glScissor(at_x, at_y, at_w, at_h);
+        glEnable(0x0C11);
+    }
     run(f, &f->pre, NULL, NULL, &base, &cleared);
     if (use_vbo && f->idx.n > 0) {
         turn = (turn + 1) % 3;

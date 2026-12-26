@@ -48,6 +48,7 @@ extern int pg_merge;
 
 /* the back, on the thread with the context */
 int pg_back_init(void* (*proc)(const char*));
+void pg_back_place(int screen_w, int screen_h, int x, int y, int w, int h);  /* the picture's place, black around it */
 void pg_back_play(const PG_FRAME* f);
 void pg_back_quit(void);
 void pg_back_read(int w, int h, uint8_t* rgba);

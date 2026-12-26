@@ -4,6 +4,9 @@
 #define main lists_main
 #include "lists.c"
 #undef main
+#ifdef THREADS_MAIN                 /* scale.c has its own */
+#define main THREADS_MAIN
+#endif
 #include <unistd.h>
 #include "nl/nl_port.h"
 #include "mister_front.h"
@@ -20,6 +23,7 @@ void pg_test_play(const PG_FRAME* f) {
     plays++;
 }
 void pg_test_build(void) {}
+void pg_test_shown(int w, int h) { (void)w; (void)h; }
 uint64_t mister_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000ull + t.tv_nsec / 1000; }
 
 int main(int argc, char** argv) {

@@ -32,6 +32,7 @@
 #include "rd.h"
 #include "rd_gl1.h"
 #include "../nl/nl_port.h"
+#include "pandory_scale.h"
 #include "pg.h"
 
 static SDL_Window* window;
@@ -135,9 +136,17 @@ static void close_gl(void) {
     }
 }
 
+static PANDORY_PLACE place = { 0, 0, RD_WIDTH, RD_HEIGHT, PLACE_WHOLE, 1, 0 };
+
 /* the window and the GL, on the thread that plays */
 static int open_gl(void) {
     int w = RD_WIDTH, h = RD_HEIGHT;
+    unsigned flags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_SHOWN;
+#ifdef PG_TEST
+    if (getenv("PG_WIN") != NULL && sscanf(getenv("PG_WIN"), "%dx%d", &w, &h) == 2) {
+        flags = SDL_WINDOW_OPENGL;      /* tests/pgreplay/scale.c: a window of the size asked for */
+    }
+#endif
     if (getenv("MVC2_GL") != NULL && strcmp(getenv("MVC2_GL"), "null") == 0) {
         null_gl = 1;
 #ifdef PG_TEST
@@ -160,8 +169,7 @@ static int open_gl(void) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    window = SDL_CreateWindow("Marvel vs. Capcom 2", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, RD_WIDTH, RD_HEIGHT,
-                              SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_SHOWN);
+    window = SDL_CreateWindow("Marvel vs. Capcom 2", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, w, h, flags);
     if (window == NULL) {
         host_log("gl: no window: %s", SDL_GetError());
         return 0;
@@ -178,6 +186,18 @@ static int open_gl(void) {
     if (!pg_back_init(es_proc)) {
         close_gl();
         return 0;
+    }
+    place = pandory_place(w, h, RD_WIDTH, RD_HEIGHT, getenv("MVC2_SCALE"));
+    pg_back_place(w, h, place.x, place.y, place.w, place.h);
+    {
+        char how[32] = "stretch";
+        if (place.how == PLACE_WHOLE) {
+            snprintf(how, sizeof how, "integer %dx", place.times);
+        } else if (place.how == PLACE_FIT) {
+            snprintf(how, sizeof how, "fit %.2fx", (double)place.h / RD_HEIGHT);
+        }
+        host_log("display: %dx%d, game %dx%d, %s (%dx%d)%s", w, h, RD_WIDTH, RD_HEIGHT, how, place.w, place.h,
+                 place.small ? "; not supported: the screen is smaller than the picture" : "");
     }
     opened = 1;
     vsynced = vblank_open();
@@ -261,6 +281,7 @@ static void trace_frame(const PG_FRAME* f) {
 #ifdef PG_TEST
 void pg_test_play(const PG_FRAME* f);       /* tests/pgreplay/threads.c: reads all of it */
 void pg_test_build(void);
+void pg_test_shown(int w, int h);              /* tests/pgreplay/scale.c: before the swap */
 #endif
 
 static void play(const PG_FRAME* f) {
@@ -275,6 +296,13 @@ static void play(const PG_FRAME* f) {
     }
     t[0] = mister_us();
     pg_back_play(f);
+#ifdef PG_TEST
+    {
+        int w, h;
+        SDL_GL_GetDrawableSize(window, &w, &h);
+        pg_test_shown(w, h);
+    }
+#endif
     t[1] = mister_us();
     SDL_GL_SwapWindow(window);
     t[2] = mister_us();
@@ -390,7 +418,7 @@ static int open_all(void) {
     pg_merge = getenv("MVC2_MERGE") == NULL || atoi(getenv("MVC2_MERGE")) != 0;
     /* RGBA8 textures, sprite tiles pooled, the opaque list nearest first so the GPU skips what it hides */
     rd_gl1_options(words != NULL ? words : "less pool");
-    rd_gl1_size(RD_WIDTH, RD_HEIGHT);
+    rd_gl1_size(place.w, place.h);
     making = 0;
     pg_begin(&slots[0]);
     if (!rd_gl1_init(pg_proc)) {
