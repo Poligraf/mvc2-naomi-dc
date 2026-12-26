@@ -52,6 +52,7 @@ void mister_sys_stop(unsigned frames);
 /* the keyboard's and pads' controls added in (mister_input.c); 1 once the player has asked to quit */
 void mister_input_read(HOST_INPUT* in);
 int mister_input_quit(void);
+int mister_input_menu(void);         /* the Pandory's 1 and 2 pressed together since the last ask */
 void mister_input_stay(void);               /* the quit taken as something else: a lobby's match left */
 /* the first start's unpack of name, on the wrapper's OSD */
 void mister_unpacking(const char* name, uint32_t done_kb, uint32_t total_kb);

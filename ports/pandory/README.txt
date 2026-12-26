@@ -19,13 +19,18 @@ CONTROLS (player 1 / player 2)
   Light kick:  F / P       Heavy kick:  C / M
   Assist 1:    A / K       Assist 2:    D / N      (the columns of the cabinet's Mortal Kombat layout)
   Start: 1 / 2     Coin: 5 / 6 (the launcher starts the game in free play: Start alone is enough)
-  Quit: hold Start and Assist 2 (1 + D for player 1, 2 + N for player 2).
+  Menu: press 1 and 2 together. The game stops. Up and Down move, A (or K) chooses, Left and Right change the volume,
+        Start, or 1 and 2 together, closes. In it: Resume, Volume, Arcade settings (difficulty, damage, timer...), Quit.
+        Settings are kept with SAVE & EXIT; the game then starts again. Its FREE PLAY line does nothing here: the
+        launcher sets free play (MVC2_FREEPLAY below).
+  Quit: from the menu, or hold Start and Assist 2 (1 + D for player 1, 2 + N for player 2).
 
 FILES IT CREATES
   mvc2.log (the log), mvc2.cfg (settings), roms/mvsc2/mvsc2.bin (see above), saves.
   An empty file named "nolog" in this folder stops the log.
 
 SWITCHES (set in roms_pandory/scripts/mvc2.sh)
+  MVC2_SCALE=fit    on a screen larger than 640x480: as large as fits (integer: whole sizes only; stretch: all of it)
   MVC2_FREEPLAY=0   coins needed        MVC2_STATS=300   frame timing in the log every 300 frames
   MVC2_PIPE=0       draw on the game's thread    MVC2_GL_CPU=n    pin the drawing thread to core n
   MVC2_SHOW=0       make and show the picture on one thread    MVC2_MERGE=0    do not join draws
@@ -34,8 +39,12 @@ SWITCHES (set in roms_pandory/scripts/mvc2.sh)
   MVC2_CPU0=1       let the threads use CPU 0 too
   MVC2_VBO=0        vertices from memory                       MVC2_GL1="less pool atlas"   sprites on shared pages
 
-NOT DONE / UNKNOWN
-  The picture is drawn by the Mali-400 (OpenGL ES 2): one thread makes it, another plays and shows it; the sound has a thread of its own.
-  Whether it holds 60 fps is not measured yet: send back the "mvc2.log". 1280x720 and the Dreamcast version are not done.
+SCREENS
+  640x480: the picture fills it. 1280x720 and 1024x600: 640x480 in the middle, black around it; MVC2_SCALE=fit makes it
+  960x720 on 1280x720 (checked on a PC only, not on the device). Smaller than 640x480 (384x224, 336x240): not supported,
+  the picture would have to shrink.
+
+NOT DONE
+  The Dreamcast version.
 
 Licence: AGPL-3.0 (LICENSE.txt). Built with Linaro GCC 6.3.1 against SDL 2.0.7.

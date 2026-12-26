@@ -18,6 +18,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef MVC2_PANDORY
+#include "../pandory/pandory_start.h"
+#endif
 #include "mister_front.h"
 #include "naomi_host.h"
 #include "naomi_input.h"
@@ -33,7 +36,6 @@ typedef struct {
     uint32_t axes;                  /* and from its stick and hat */
     int coin, select;
     uint64_t quit_since;
-    unsigned char start_down[2];    /* the cabinet's Start keys held (Pandory) */
     int abs_lo[ABS_HAT0Y + 1], abs_hi[ABS_HAT0Y + 1];
 } DEV;
 
@@ -44,6 +46,9 @@ static char refused[32][40];        /* paths that are neither a pad nor a keyboa
                                        stalled the game 150 ms on the Pandory, one slow device) */
 static int nrefused;
 static int quit_req;
+#ifdef MVC2_PANDORY
+static PANDORY_START start;         /* the cabinet's two Start keys, whichever devices they are on */
+#endif
 
 static int bit(const unsigned long* bits, int n) {
     return (bits[n / (8 * sizeof(long))] >> (n % (8 * sizeof(long)))) & 1;
@@ -117,6 +122,11 @@ static void scan(void) {
 }
 
 static void drop(int i) {
+#ifdef MVC2_PANDORY
+    if (!devs[i].pad) {
+        memset(&start, 0, sizeof start);
+    }
+#endif
     host_log("input: %s gone", devs[i].path);
     close(devs[i].fd);
     devs[i] = devs[--ndevs];
@@ -133,10 +143,10 @@ static uint32_t key_bit(int code, int* side) {
     } keys[] = {
         { KEY_UP, 0, JVS_UP }, { KEY_DOWN, 0, JVS_DOWN }, { KEY_LEFT, 0, JVS_LEFT }, { KEY_RIGHT, 0, JVS_RIGHT },
         { KEY_E, 0, JVS_B1 }, { KEY_B, 0, JVS_B2 }, { KEY_A, 0, JVS_B3 }, { KEY_F, 0, JVS_B4 }, { KEY_C, 0, JVS_B5 },
-        { KEY_D, 0, JVS_B6 }, { KEY_1, 0, JVS_START },
+        { KEY_D, 0, JVS_B6 },
         { KEY_PAGEUP, 1, JVS_UP }, { KEY_PAGEDOWN, 1, JVS_DOWN }, { KEY_HOME, 1, JVS_LEFT }, { KEY_END, 1, JVS_RIGHT },
         { KEY_O, 1, JVS_B1 }, { KEY_L, 1, JVS_B2 }, { KEY_K, 1, JVS_B3 }, { KEY_P, 1, JVS_B4 }, { KEY_M, 1, JVS_B5 },
-        { KEY_N, 1, JVS_B6 }, { KEY_2, 1, JVS_START },
+        { KEY_N, 1, JVS_B6 },      /* 1 and 2: pandory_start.h */
     };
 #else
     static const struct {
@@ -199,6 +209,54 @@ static void axis(DEV* d, int code, int value) {
     d->axes |= value <= d->abs_lo[code] ? lo : value >= d->abs_hi[code] ? hi : 0;
 }
 
+/* a button or key let go (0) or pressed (1) */
+static void key(DEV* d, int code, int value) {
+    int side = 0;
+    uint32_t b;
+#ifdef MVC2_PANDORY
+    if (!d->pad && (code == KEY_1 || code == KEY_2)) {
+        pandory_start_key(&start, code == KEY_2, value);
+    }
+    /* hold Start (1, or 2) and press that player's assist 2 (D, or N): quit, as in the cabinet's RetroArch */
+    if (!d->pad && value == 1 && ((code == KEY_D && start.down[0]) || (code == KEY_N && start.down[1]))) {
+        quit_req = 1;
+    }
+    if (!d->pad && code == KEY_6 && value == 1) {
+        d->coin = 1;
+    }
+#endif
+    if (code == (d->pad ? BTN_SELECT : KEY_5)) {
+        d->coin |= value == 1;
+        d->select = value;
+    }
+    if (!d->pad && code == KEY_ESC && value == 1) {
+        quit_req = 1;
+    }
+    b = d->pad ? pad_bit(code) : key_bit(code, &side);
+    b <<= side ? 16 : 0;
+    d->held = value ? d->held | b : d->held & ~b;
+}
+
+#ifdef MVC2_PANDORY
+/* MVC2_KEYS=n:key:down,...: a test's keys, as the cabinet's keyboard sends them (linux/input.h's codes), at the nth read
+   of the input: the game's, the menu's and the settings' frames all count */
+static void scripted(DEV* d) {
+    static const char* at;
+    static unsigned n;
+    unsigned when;
+    int code, down;
+    if (n++ == 0) {
+        at = getenv("MVC2_KEYS");
+    }
+    while (at != NULL && sscanf(at, "%u:%d:%d", &when, &code, &down) == 3 && when < n) {
+        host_log("keys: read %u, key %d %s", n - 1, code, down ? "down" : "up");
+        key(d, code, down != 0);
+        at = strchr(at, ',');
+        at += at != NULL;
+    }
+}
+#endif
+
 /* a pad's bits are its player's; a keyboard's player 2 keys go in the high half */
 static void read_dev(int i) {
     DEV* d = &devs[i];
@@ -214,8 +272,6 @@ static void read_dev(int i) {
         }
         for (k = 0; k < (int)(n / sizeof ev[0]); k++) {
             const struct input_event* e = &ev[k];
-            int side = 0;
-            uint32_t b;
             if (e->type == EV_ABS && d->pad) {
                 axis(d, e->code, e->value);
                 continue;
@@ -223,28 +279,7 @@ static void read_dev(int i) {
             if (e->type != EV_KEY || e->value == 2) {
                 continue;
             }
-#ifdef MVC2_PANDORY
-            if (!d->pad && (e->code == KEY_1 || e->code == KEY_2)) {
-                d->start_down[e->code == KEY_2] = (unsigned char)(e->value == 1);
-            }
-            /* hold Start (1, or 2) and press that player's assist 2 (D, or N): quit, as in the cabinet's RetroArch */
-            if (!d->pad && e->value == 1 && ((e->code == KEY_D && d->start_down[0]) || (e->code == KEY_N && d->start_down[1]))) {
-                quit_req = 1;
-            }
-            if (!d->pad && e->code == KEY_6 && e->value == 1) {
-                d->coin = 1;
-            }
-#endif
-            if (e->code == (d->pad ? BTN_SELECT : KEY_5)) {
-                d->coin |= e->value == 1;
-                d->select = e->value;
-            }
-            if (!d->pad && e->code == KEY_ESC && e->value == 1) {
-                quit_req = 1;
-            }
-            b = d->pad ? pad_bit(e->code) : key_bit(e->code, &side);
-            b <<= side ? 16 : 0;
-            d->held = e->value ? d->held | b : d->held & ~b;
+            key(d, e->code, e->value);
         }
     }
 }
@@ -400,6 +435,18 @@ void mister_input_read(HOST_INPUT* in) {
     for (i = ndevs - 1; i >= 0; i--) {
         read_dev(i);
     }
+#ifdef MVC2_PANDORY
+    {
+        static DEV script;
+        unsigned s;
+        scripted(&script);
+        in->player[0] |= script.held & 0xFFFF;
+        in->player[1] |= script.held >> 16;
+        s = pandory_start_frame(&start);
+        in->player[0] |= s & 1 ? JVS_START : 0;
+        in->player[1] |= s & 2 ? JVS_START : 0;
+    }
+#endif
     for (i = 0; i < ndevs; i++) {
         DEV* d = &devs[i];
         if (d->pad) {
@@ -416,6 +463,14 @@ void mister_input_read(HOST_INPUT* in) {
         d->coin = 0;
     }
     input_opposites(in);
+}
+
+int mister_input_menu(void) {
+#ifdef MVC2_PANDORY
+    return pandory_start_menu(&start);
+#else
+    return 0;
+#endif
 }
 
 int mister_input_quit(void) {

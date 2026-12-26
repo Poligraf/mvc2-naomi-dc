@@ -34,6 +34,9 @@
 #include "snd_drv.h"
 #include "test_mode.h"
 #include "menu_font.h"
+#ifdef MVC2_PANDORY
+#include "../pandory/pandory_menu.h"
+#endif
 #ifdef MVC2_OSC
 #include "../sdl/osc.h"
 #endif
@@ -51,6 +54,7 @@ static HOST_INPUT input;
 static unsigned presented;
 static int test_run;
 static int coin_req;
+static volatile sig_atomic_t stop_req;
 
 const HOST_INPUT* host_input(void) {
     return &input;
@@ -139,6 +143,19 @@ static uint32_t pressed(int side) {
 
 static int test_open, test_held;
 static uint32_t test_last;      /* the pads' buttons held at the test menu's last frame */
+/* the test menu's keys. The Pandory's: button 1 (A, K) chooses, Start goes back, as the menu it opens from */
+#ifdef MVC2_PANDORY
+#define TEST_OK JVS_B3
+#define TEST_BACK JVS_START
+#define TEST_NAMES "A", "START"
+static int menu_up;             /* the stopped game has the port's menu over it, or will once it stops */
+static int test_shut;           /* the test menu is to close: 1 and 2 together */
+static uint32_t stale[2];       /* buttons held since the menu, which the game does not get until let go */
+#else
+#define TEST_OK (JVS_B5 | JVS_START)
+#define TEST_BACK JVS_B4
+#define TEST_NAMES "A", "B"
+#endif
 static void pace(void);
 
 /* MVC2_HUNT=script: both players' input from a script (port/sdl/hunt.c), a replay the wrapper starts or a test run's */
@@ -166,13 +183,22 @@ static void read_input(void) {
     if (!test_run) {
         mister_input_read(&input);
     }
+#ifdef MVC2_PANDORY
+    {
+        int p;
+        for (p = 0; p < 2; p++) {
+            stale[p] &= input.player[p];
+            input.player[p] &= ~stale[p];
+        }
+    }
+#endif
 #ifdef MVC2_NETPLAY
     if (net_on()) {
         input.test = 0;     /* netplay: no test mode, which would stop this side's game */
     }
 #endif
     if (input.test && !test_held && strstr(game_title(), "Dreamcast") == NULL) {
-        test_mode_open("A", "B");
+        test_mode_open(TEST_NAMES);
         test_open = 1;
     }
     test_held = input.test;
@@ -192,14 +218,22 @@ static int test_frame(void) {
     now = in.player[0] | in.player[1];
     down = test_held ? 0 : now & ~test_last;
     keys = (down & JVS_UP ? TM_UP : 0) | (down & JVS_DOWN ? TM_DOWN : 0) | (down & JVS_LEFT ? TM_LEFT : 0) |
-           (down & JVS_RIGHT ? TM_RIGHT : 0) | (down & (JVS_B5 | JVS_START) ? TM_OK : 0) | (down & JVS_B4 ? TM_BACK : 0) |
+           (down & JVS_RIGHT ? TM_RIGHT : 0) | (down & TEST_OK ? TM_OK : 0) | (down & TEST_BACK ? TM_BACK : 0) |
            (in.test && !test_held ? TM_BACK : 0);
     test_last = now;
     test_held = in.test;
+#ifdef MVC2_PANDORY
+    test_shut |= mister_input_menu();
+    keys = test_shut ? TM_BACK : keys;      /* a page a frame, up to the menu's own, which closes */
+#endif
     r = test_mode_keys(keys);
     if (r != TM_OPEN) {
         test_open = 0;
         test_last = 0;
+#ifdef MVC2_PANDORY
+        test_shut = 0;
+        stale[0] = stale[1] = ~(uint32_t)(JVS_UP | JVS_DOWN | JVS_LEFT | JVS_RIGHT);
+#endif
         return r == TM_RESTART;
     }
     s = test_mode_screen();
@@ -260,6 +294,9 @@ static void pause_poll(void) {
         if (no != 0) {
             host_log("pause: not now: %s", why[no]);
         } else if (paused) {
+#ifdef MVC2_PANDORY
+            menu_up = 0;
+#endif
             paused = lobby_up = 0;
             host_log("pause: on again at frame %u", host_frame());
         } else {
@@ -268,6 +305,53 @@ static void pause_poll(void) {
     }
     mister_pause_state(no != 0 ? no : paused || pause_grab ? MISTER_PAUSE_PAUSED : MISTER_PAUSE_RUNNING);
 }
+
+#ifdef MVC2_PANDORY
+/* 1 and 2 together in play: the game stops at its next frame, with the port's menu over it */
+static void menu_poll(void) {
+    if (test_open || paused || pause_grab || !mister_input_menu()) {
+        return;                 /* the menus' own frames ask */
+    }
+    if (pause_not_now() != 0) {
+        host_log("menu: not now");
+        return;
+    }
+    pause_grab = menu_up = 1;
+    pandory_menu_open();
+}
+
+/* the menu's frame over the stopped game */
+static void menu_frame(void) {
+    static uint32_t shown[RD_WIDTH * RD_HEIGHT];
+    HOST_INPUT in;
+    uint32_t b;
+    int what;
+    memset(&in, 0, sizeof in);
+    mister_input_read(&in);
+    b = in.player[0] | in.player[1];
+    what = pandory_menu_keys((b & JVS_UP ? PM_UP : 0) | (b & JVS_DOWN ? PM_DOWN : 0) | (b & JVS_LEFT ? PM_LEFT : 0) |
+                             (b & JVS_RIGHT ? PM_RIGHT : 0) | (b & JVS_B3 ? PM_OK : 0) | (b & JVS_START ? PM_CLOSE : 0));
+    if (mister_input_menu()) {
+        what = pandory_menu_keys(PM_CLOSE);
+    }
+    if (what != PM_STAY) {
+        host_log("menu: %s at frame %u", what == PM_QUIT ? "quit" : what == PM_SETTINGS ? "the settings" : "closed", host_frame());
+        paused = menu_up = 0;
+        stale[0] = stale[1] = ~(uint32_t)(JVS_UP | JVS_DOWN | JVS_LEFT | JVS_RIGHT);
+        if (what == PM_SETTINGS) {
+            test_mode_open(TEST_NAMES);
+            test_open = 1;
+            test_last = ~0u;
+        }
+        stop_req |= what == PM_QUIT;
+        return;
+    }
+    memcpy(shown, frozen, sizeof shown);
+    pandory_menu_draw(shown);
+    mister_gl_show(shown);
+    pace();
+}
+#endif
 
 /* a paused turn: the pads still read (the quit, the Pause button), the frame shown again */
 static void pause_frame(void) {
@@ -351,7 +435,7 @@ static void settings_poll(void) {
         host_log("settings: region set to %s, taken at the next start", region_name(value));
     } else if (asked && which == MISTER_SET_TEST && !dc) {
         paused = pause_grab = lobby_up = 0;
-        test_mode_open("A", "B");
+        test_mode_open(TEST_NAMES);
         test_open = 1;
         test_last = ~0u;    /* the OSD's button, still held, isn't a press */
     } else if (asked && which == MISTER_SET_RESTART) {
@@ -1069,7 +1153,6 @@ static void set_defaults(void) {
 }
 
 /* SIGTERM (the wrapper's restart) and SIGINT: the run ends at the frame's end, as a quit does */
-static volatile sig_atomic_t stop_req;
 
 static void on_stop(int sig) {
     (void)sig;
@@ -1306,7 +1389,11 @@ int main(int argc, char** argv) {
             }
         }
         pause_poll();
+#ifdef MVC2_PANDORY
+        menu_poll();       /* not settings_poll: it reads the saved settings again, over what the test menu is changing */
+#else
         settings_poll();
+#endif
 #ifdef MVC2_NETPLAY
         {
             int again = lobby_poll();
@@ -1342,6 +1429,11 @@ int main(int argc, char** argv) {
                     paused = lobby_up = 0;
                 }
                 pace();
+            } else
+#endif
+#ifdef MVC2_PANDORY
+            if (menu_up) {
+                menu_frame();
             } else
 #endif
             {
