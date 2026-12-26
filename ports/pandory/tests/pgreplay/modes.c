@@ -58,9 +58,9 @@ int main(int argc, char** argv) {
             v[i].x = (float)(100 + (i == 1 || i == 2) * 200); v[i].y = (float)(100 + (i >= 2) * 200); v[i].z = 0.3f + 0.2f * i;
             v[i].u = (float)(i == 1 || i == 2); v[i].v = (float)(i >= 2); v[i].base = 0xFF808080u /* grey primary */; v[i].offset = of ? 0xFF102030u : 0;
         }
-        if (pg) { pg_back_play(&pf); pg_begin(&pf); } rd_begin_frame(); rd_background(0xFF303030u);
+        if (pg) { pg_end(); pg_back_play(&pf); pg_begin(&pf); } rd_begin_frame(); rd_background(0xFF303030u);
         rd_quad(&s, v);
-        rd_gl1_end_frame(); if (pg) { pg_back_play(&pf); pg_begin(&pf); }
+        rd_gl1_end_frame(); if (pg) { pg_end(); pg_back_play(&pf); pg_begin(&pf); }
         {
             void (*rp)(int, int, int, int, unsigned, unsigned, void*) = proc("glReadPixels");
             unsigned (*ge)(void) = proc("glGetError");
