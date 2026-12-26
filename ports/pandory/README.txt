@@ -29,6 +29,8 @@ SWITCHES (set in roms_pandory/scripts/mvc2.sh)
   MVC2_FREEPLAY=0   coins needed        MVC2_STATS=300   frame timing in the log every 300 frames
   MVC2_PIPE=0       draw on the game's thread    MVC2_GL_CPU=n    pin the drawing thread to core n
   MVC2_SHOW=0       make and show the picture on one thread    MVC2_MERGE=0    do not join draws
+  MVC2_MARGIN=1500  start each frame this many us before it must (2500): less is quicker buttons
+  MVC2_AHEAD=0      do not read the music ahead
   MVC2_CPU0=1       let the threads use CPU 0 too
   MVC2_VBO=0        vertices from memory                       MVC2_GL1="less pool atlas"   sprites on shared pages
 

@@ -657,14 +657,20 @@ void mister_gl_hand(unsigned frame) {
    the last one shown. The game's and the recording's times are their longest of the last two seconds (the game's
    animation has a longer frame now and then, which must not come late), and a margin for the wake-ups */
 #define SPAN 128
-#define MARGIN_US 2500
+#define MARGIN_US 2500           /* MVC2_MARGIN=us: another */
 void mister_gl_next(void) {
     static uint32_t drew[SPAN];
     static unsigned n;
+    static int margin = -1;
     uint64_t now = mister_us(), last, due = 0, start;
     uint32_t game = 0, draw = 0;
     unsigned i, shown;
     struct timespec t;
+    if (margin < 0) {
+        margin = getenv("MVC2_MARGIN") != NULL ? atoi(getenv("MVC2_MARGIN")) : MARGIN_US;
+        margin = margin < 0 ? 0 : margin > 8000 ? 8000 : margin;
+        host_log("gl: a frame starts %d us earlier than it must", margin);
+    }
     drew[n++ % SPAN] = last_draw_us;
     pthread_mutex_lock(&slock);
     last = shown_at, shown = shown_n;
@@ -681,7 +687,7 @@ void mister_gl_next(void) {
     if (vsynced && apart && last != 0 && now - last < 4 * (uint64_t)refresh_us) {
         due = last + (uint64_t)(handed_n - shown) * refresh_us;
     }
-    start = due - game - draw - MARGIN_US;
+    start = due - game - draw - (uint32_t)margin;
     if (due != 0 && start > now && start < now + 3 * (uint64_t)refresh_us) {
         t.tv_sec = (time_t)(start / 1000000u), t.tv_nsec = (long)(start % 1000000u) * 1000;
         while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL) == EINTR) {
