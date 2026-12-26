@@ -5,3 +5,4 @@ Tests of the Pandory DX picture on a PC. Traces and lists are made from the ROM:
   lists l.bin 50 (T=1: times)                        rd_gl1 and the recorder alone, a hash a frame; for ARM, count.c counts instructions
   threads_test.sh l.bin                              the three threads: TSan, ASan, determinism, slow, one CPU, starts and stops, mutants
   modes native | modes pg                            144 shading cases (fog, offset, alpha, 16-bit forms) against desktop OpenGL
+  pace l.bin frames game build show peak every       the pacing in real time with the device's times (PACE=1, built as threads.c with -DPG_TEST)

@@ -28,6 +28,13 @@ AUDIODEV=internal; export AUDIODEV
 HOLD=""; for P in $(fuser /dev/snd/pcmC*p 2>/dev/null); do case "$P" in *[!0-9]*) continue;; esac; HOLD="$HOLD $P($(cat /proc/$P/comm 2>/dev/null))"; done
 echo "audio: /tmp/alsa_device.cfg = $(cat /tmp/alsa_device.cfg 2>/dev/null), AUDIODEV=$AUDIODEV, card held by:${HOLD:- nobody}" >> "$LOG"
 echo "volume: mixer at $(amixer cget name='Master Playback Volume' 2>/dev/null | sed -n 's/.*: values=//p')" >> "$LOG"
+# The graphics chip and the memory at full speed too, where the kernel scales them (a slow clock is a late picture).
+for D in /sys/class/devfreq/*; do
+    [ -e "$D/governor" ] || continue
+    WAS="$(cat "$D/governor" 2>/dev/null) $(cat "$D/cur_freq" 2>/dev/null)"
+    echo performance > "$D/governor" 2>/dev/null
+    echo "devfreq: ${D##*/}: $WAS -> $(cat "$D/governor" 2>/dev/null) $(cat "$D/cur_freq" 2>/dev/null) (can: $(cat "$D/available_frequencies" 2>/dev/null))" >> "$LOG"
+done
 # The cabinet has no coin slot of its own wired for this game: free play (MVC2_FREEPLAY=0 for coins: 5 / 6 are P1 / P2 coin).
 MVC2_FREEPLAY="${MVC2_FREEPLAY:-1}"; export MVC2_FREEPLAY
 # Frame timing every few seconds in the log (a test build; comment out for a release).
@@ -35,5 +42,5 @@ MVC2_STATS="${MVC2_STATS:-300}"; export MVC2_STATS
 HOME="$GAME_DIR" ./"$BIN_NAME" --arcade "$@" >> "$LOG" 2>&1
 EXIT_CODE=$?
 echo "${BIN_NAME} exit code: $EXIT_CODE (128 + n: killed by signal n)" >> "$LOG"
-unset BIN_NAME GAME_DIR DIR GOV LOG HOLD P
+unset BIN_NAME GAME_DIR DIR GOV LOG HOLD P D WAS
 exit "$EXIT_CODE"

@@ -19,6 +19,7 @@ void pg_test_play(const PG_FRAME* f) {
     all = hash(hash(hash(hash(all, f->pre.p, f->pre.n), f->ops.p, f->ops.n), f->verts.p, f->verts.n), f->idx.p, f->idx.n);
     plays++;
 }
+void pg_test_build(void) {}
 uint64_t mister_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000ull + t.tv_nsec / 1000; }
 
 int main(int argc, char** argv) {
@@ -53,7 +54,7 @@ int main(int argc, char** argv) {
         if (memcmp(rd_palette, w->pal, sizeof w->pal)) { memcpy(rd_palette, w->pal, sizeof w->pal); rd_palette_serial++; }
         rd_fog = w->fog;
         if (slow("SLOW_GAME")) usleep(rand_r(&seed) % slow("SLOW_GAME"));
-        if (mister_gl_piped()) { mister_gl_hand((unsigned)i + 1);     /* 0 is "never" to take() */ }
+        if (mister_gl_piped()) { mister_gl_next(); mister_gl_hand((unsigned)i + 1);     /* 0 is "never" to take() */ }
         else { mister_gl_draw(); mister_gl_swap(); rd_begin_frame(); }
         mister_gl_stats(); mister_gl_draw_us();
         { RD_GL1_MEMORY m; mister_gl_memory(&m); }

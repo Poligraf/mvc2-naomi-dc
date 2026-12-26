@@ -77,6 +77,8 @@ static int vblank(unsigned ahead, uint64_t* at_us) {
     return 1;
 }
 
+static uint32_t refresh_us = 16800;
+
 /* the panel's refresh measured over 12 vblanks; 1 when it is a sane one and waits work */
 static int vblank_open(void) {
     uint64_t t0, t1, now;
@@ -103,6 +105,7 @@ static int vblank_open(void) {
         drm = -1;
         return 0;
     }
+    refresh_us = (uint32_t)(ms * 1000.0 + 0.5);
     host_log("gl: the display refreshes at %.3f Hz, the game follows it", 1000.0 / ms);
     return 1;
 }
@@ -137,6 +140,9 @@ static int open_gl(void) {
     int w = RD_WIDTH, h = RD_HEIGHT;
     if (getenv("MVC2_GL") != NULL && strcmp(getenv("MVC2_GL"), "null") == 0) {
         null_gl = 1;
+#ifdef PG_TEST
+        vsynced = getenv("PACE") != NULL;
+#endif
         host_log("gl: null (recorded, nothing drawn or shown)");
         return 1;
     }
@@ -178,6 +184,29 @@ static int open_gl(void) {
     return 1;
 }
 
+/* This thread off CPU 0, which has all the interrupts (USB alone 10000 a second) and the Mali's kernel work: a thread
+   there is held up by them, and one of ours at a real-time priority holds the picture's own work up. MVC2_CPU0=1: anywhere. */
+void pandory_off_cpu0(void) {
+    const char* e = getenv("MVC2_CPU0");
+    long c, n = sysconf(_SC_NPROCESSORS_ONLN);
+    cpu_set_t set;
+    if (n < 4 || (e != NULL && atoi(e) != 0)) {
+        return;
+    }
+    CPU_ZERO(&set);
+    for (c = 1; c < n && c < CPU_SETSIZE; c++) {
+        CPU_SET(c, &set);
+    }
+    pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+}
+
+/* real-time, under the game's 10 and over the sound's 5: a wake-up late by an ordinary task's turn is a refresh lost */
+static void ahead(int priority) {
+    struct sched_param sp;
+    sp.sched_priority = priority;
+    pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+}
+
 static void pin(int cpu) {
     cpu_set_t set;
     CPU_ZERO(&set);
@@ -196,6 +225,8 @@ static pthread_t shower;
 static pthread_mutex_t slock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t schanged = PTHREAD_COND_INITIALIZER;
 static int queued = -1, playing = -1, show_state, show_quit;
+static unsigned shown_n;            /* the pictures shown, and when the last one's refresh came */
+static uint64_t shown_at;
 static FILE* trace;
 static unsigned trace_from, recorded;
 
@@ -229,11 +260,12 @@ static void trace_frame(const PG_FRAME* f) {
 
 #ifdef PG_TEST
 void pg_test_play(const PG_FRAME* f);       /* tests/pgreplay/threads.c: reads all of it */
+void pg_test_build(void);
 #endif
 
 static void play(const PG_FRAME* f) {
-    static uint64_t play_sum, swap_sum, wait_sum, worst;
-    static unsigned n, in, out;
+    static uint64_t play_sum, swap_sum, wait_sum, worst, worst_play, worst_swap, before;
+    static unsigned n, in, out, lost;
     uint64_t t[4];
     if (null_gl) {
 #ifdef PG_TEST
@@ -252,12 +284,16 @@ static void play(const PG_FRAME* f) {
     t[3] = mister_us();
     play_sum += t[1] - t[0], swap_sum += t[2] - t[1], wait_sum += t[3] - t[2];
     worst = t[2] - t[0] > worst ? t[2] - t[0] : worst;
+    worst_play = t[1] - t[0] > worst_play ? t[1] - t[0] : worst_play;
+    worst_swap = t[2] - t[1] > worst_swap ? t[2] - t[1] : worst_swap;
+    lost += before != 0 && t[3] - before < 1000000 ? (unsigned)((t[3] - before + refresh_us / 2) / refresh_us) - 1 : 0;
+    before = t[3];
     in += f->draws_in, out += f->draws;
     if (++n == 300) {
-        host_log("show: play %.2f swap %.2f (worst together %.2f) refresh wait %.2f ms, %u draws of %u asked, a frame; %d "
-                 "programs", play_sum / 300e3, swap_sum / 300e3, worst / 1e3, wait_sum / 300e3, out / 300, in / 300,
-                 pg_back_programs);
-        play_sum = swap_sum = wait_sum = worst = 0, n = in = out = 0;
+        host_log("show: play %.2f (%.2f) swap %.2f (%.2f) together at worst %.2f, refresh wait %.2f ms, %u draws of %u asked, a "
+                 "frame; %u refreshes lost of 300; %d programs", play_sum / 300e3, worst_play / 1e3, swap_sum / 300e3,
+                 worst_swap / 1e3, worst / 1e3, wait_sum / 300e3, out / 300, in / 300, lost, pg_back_programs);
+        play_sum = swap_sum = wait_sum = worst = worst_play = worst_swap = 0, n = in = out = lost = 0;
     }
 }
 
@@ -265,7 +301,11 @@ static void* show_main(void* arg) {
     int ok, k;
     (void)arg;
     pthread_setname_np(pthread_self(), "mvc2-show");
+    pandory_off_cpu0();
     ok = open_gl();
+    if (ok && !null_gl) {
+        ahead(8);
+    }
     pthread_mutex_lock(&slock);
     show_state = ok ? 1 : -1;
     pthread_cond_broadcast(&schanged);
@@ -283,6 +323,8 @@ static void* show_main(void* arg) {
         play(&slots[k]);
         pthread_mutex_lock(&slock);
         playing = -1;
+        shown_n++;
+        shown_at = mister_us();
         pthread_cond_broadcast(&schanged);
     }
     pthread_mutex_unlock(&slock);
@@ -391,9 +433,9 @@ static struct {
     unsigned frame;
 } work;
 static RD_FRAME* frames[2];
-static uint64_t took_at, cycle_us;  /* when the drawing last took a frame, and the time since the one before */
 static uint64_t game_from;          /* when the game frame began */
-static uint32_t game_took[8], game_n;
+static uint32_t game_took[128], game_n;
+static unsigned handed_n;           /* the pictures handed on, shown or to be */
 
 /* what the drawing reads but the game changes, as it was at the hand-off */
 static uint32_t palette[1024], palette_serial;
@@ -459,7 +501,10 @@ static void* render_main(void* arg) {
     pthread_setname_np(pthread_self(), "mvc2-gl");
     if (getenv("MVC2_GL_CPU") != NULL) {
         pin(atoi(getenv("MVC2_GL_CPU")));
+    } else {
+        pandory_off_cpu0();
     }
+    ahead(7);
     {
         int ok = open_all();
         pthread_mutex_lock(&lock);
@@ -496,11 +541,12 @@ static void* render_main(void* arg) {
             continue;
         }
         t0 = mister_us();
-        cycle_us = took_at != 0 ? t0 - took_at : 0;
-        took_at = t0;
         pthread_mutex_unlock(&lock);
         lists_out(f);
         rd_gl1_draw_frame(f, palette, &fog);
+#ifdef PG_TEST
+        pg_test_build();
+#endif
         pthread_mutex_lock(&lock);
         last_stats = rd_gl1_stats;
         last_draw_us = (uint32_t)(mister_us() - t0);
@@ -587,7 +633,7 @@ static void take(RD_FRAME* f, unsigned frame) {
 void mister_gl_hand(unsigned frame) {
     RD_FRAME* f = rd_frame;
     if (game_from != 0) {
-        game_took[game_n++ % 8] = (uint32_t)(mister_us() - game_from);
+        game_took[game_n++ % 128] = (uint32_t)(mister_us() - game_from);
     }
     pthread_mutex_lock(&lock);
     while (has_work || reading) {
@@ -597,6 +643,7 @@ void mister_gl_hand(unsigned frame) {
     take(f, frame);
     pthread_mutex_lock(&lock);
     work.f = f, work.frame = frame;
+    handed_n++;
     has_work = 1;
     pthread_cond_broadcast(&changed);
     pthread_mutex_unlock(&lock);
@@ -605,24 +652,37 @@ void mister_gl_hand(unsigned frame) {
     rd_begin_frame();
 }
 
-/* the next game frame begun as late as it can be and still be handed on when the drawing can take it, so its input
-   is read as late as it can be: the drawing is paced by the refresh, and the game by the drawing */
+/* The next game frame begun as late as it can be and still be made, recorded and waiting when "mvc2-show" comes to it, so
+   its input is read as late as it can be. That moment is known: the pictures handed on before it take a refresh each from
+   the last one shown. The game's and the recording's times are their longest of the last two seconds (the game's
+   animation has a longer frame now and then, which must not come late), and a margin for the wake-ups */
+#define SPAN 128
+#define MARGIN_US 2500
 void mister_gl_next(void) {
-    uint64_t now = mister_us(), ready = 0, most = 0, start;
+    static uint32_t drew[SPAN];
+    static unsigned n;
+    uint64_t now = mister_us(), last, due = 0, start;
+    uint32_t game = 0, draw = 0;
+    unsigned i, shown;
     struct timespec t;
-    unsigned i;
-    pthread_mutex_lock(&lock);
-    if (has_work) {
-        ready = took_at + cycle_us + last_draw_us;
-    } else if (reading) {
-        ready = took_at + last_draw_us;
+    drew[n++ % SPAN] = last_draw_us;
+    pthread_mutex_lock(&slock);
+    last = shown_at, shown = shown_n;
+    pthread_mutex_unlock(&slock);
+    for (i = 0; i < SPAN && i < game_n; i++) {
+        game = game_took[i] > game ? game_took[i] : game;
     }
-    pthread_mutex_unlock(&lock);
-    for (i = 0; i < 8 && i < game_n; i++) {
-        most = game_took[i] > most ? game_took[i] : most;
+    for (i = 0; i < SPAN && i < n; i++) {
+        draw = drew[i] > draw ? drew[i] : draw;
     }
-    start = ready - most - 1500;
-    if (ready != 0 && cycle_us != 0 && start > now && start < now + 50000) {
+    /* a load's long frame isn't waited for again */
+    game = game > refresh_us ? refresh_us : game;
+    draw = draw > refresh_us ? refresh_us : draw;
+    if (vsynced && apart && last != 0 && now - last < 4 * (uint64_t)refresh_us) {
+        due = last + (uint64_t)(handed_n - shown) * refresh_us;
+    }
+    start = due - game - draw - MARGIN_US;
+    if (due != 0 && start > now && start < now + 3 * (uint64_t)refresh_us) {
         t.tv_sec = (time_t)(start / 1000000u), t.tv_nsec = (long)(start % 1000000u) * 1000;
         while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL) == EINTR) {
         }
@@ -668,6 +728,7 @@ void mister_gl_show(const uint32_t* argb) {
         pthread_cond_wait(&changed, &lock);
     }
     work.f = NULL, work.shown = argb;
+    handed_n++;
     has_work = 1;
     pthread_cond_broadcast(&changed);
     while (has_work || reading) {

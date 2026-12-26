@@ -248,13 +248,14 @@ static void run_pending(void) {
 #define SCHED_RESET_ON_FORK 0x40000000
 #endif
 
+void pandory_off_cpu0(void);
+
 static void* make_thread(void* arg) {
     /* MVC2_SNDCPU=N's CPU, MVC2_PIN's, else any: not the game thread's alone, which Pinedra's driver pins to one */
     const char* on = getenv("MVC2_SNDCPU");
     const char* nice = getenv("MVC2_SNDNICE");
     const char* fifo = getenv("MVC2_SNDFIFO");
     cpu_set_t set;
-    long c, n = sysconf(_SC_NPROCESSORS_ONLN);
     (void)arg;
     pthread_setname_np(pthread_self(), "SDLAudio");    /* the name Pinedra's PND_AUDIO_CORE places */
     /* ahead of MiSTer's main program on CPU1, as Pinedra's driver thread is (nice -10): behind it, a frame's 3 ms of
@@ -271,15 +272,12 @@ static void* make_thread(void* arg) {
             host_log("audio: its thread SCHED_FIFO %d: %s", sp.sched_priority, strerror(errno));
         }
     }
-    CPU_ZERO(&set);
     if (on != NULL) {
+        CPU_ZERO(&set);
         CPU_SET(atoi(on), &set);
         pthread_setaffinity_np(pthread_self(), sizeof set, &set);
-    } else if (!mister_pin(1)) {
-        for (c = 0; c < n && c < CPU_SETSIZE; c++) {
-            CPU_SET(c, &set);
-        }
-        pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    } else {
+        pandory_off_cpu0();     /* pandory_gl.c */
     }
     for (;;) {
         pthread_mutex_lock(&lock);
