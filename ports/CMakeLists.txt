@@ -33,6 +33,13 @@ option(MVC2_SDL3 "the PC front end on SDL3, with the GPU renderer (OFF: SDL2)" O
 # the MiSTer (DE10-Nano, 32-bit ARM Linux): no SDL, its own front end (port/mister), drawn on the Pinedra GPU core by
 # its OpenGL (rd_gl1), its libGL.so.1 loaded at run time, so linked dynamically
 option(MVC2_MISTER "the MiSTer front end" OFF)
+# the Pandory DX: the MiSTer front end's loop and threads (port/mister) with its picture drawn by rd_gl1 through gl4es in
+# an SDL 2.0.7 GLES2 window, its sound on SDL's queue, and the cabinet's keys (port/pandory)
+option(MVC2_PANDORY_GL "the Pandory DX front end: the MiSTer's, on SDL2 and gl4es" OFF)
+if(MVC2_PANDORY_GL)
+    set(MVC2_MISTER ON)
+    add_compile_definitions(MVC2_PANDORY_GL MVC2_PANDORY)
+endif()
 # two players over UDP with rollback or delay-based (port/net, GekkoNet in port/ext/gekkonet: C++20), on the PC, Linux
 # and the MiSTer; delay-based alone on the 3DS
 option(MVC2_NETPLAY "netplay (PC, Linux, MiSTer and 3DS)" ON)
@@ -364,7 +371,12 @@ else()
         message(FATAL_ERROR "port/sys has coroutines and division by zero for Windows (x86), x86 Linux and 32-bit ARM only")
     endif()
     if(MVC2_MISTER)
-        set(FRONT_SOURCES ${PORT}/mister/main_mister.c ${PORT}/mister/mister_pinedra.c ${PORT}/mister/mister_audio.c
+        if(MVC2_PANDORY_GL)
+            set(MISTER_GL_SOURCES ${PORT}/pandory/pandory_gl.c ${PORT}/pandory/pandory_audio.c)
+        else()
+            set(MISTER_GL_SOURCES ${PORT}/mister/mister_pinedra.c ${PORT}/mister/mister_audio.c)
+        endif()
+        set(FRONT_SOURCES ${PORT}/mister/main_mister.c ${MISTER_GL_SOURCES}
             ${PORT}/mister/mister_save.c ${PORT}/mister/mister_prof.c ${PORT}/mister/mister_input.c ${PORT}/sdl/start.c
             ${PORT}/render/rd_gl1.c ${PORT}/render/rd_gl1_tex.c ${PORT}/mister/mister_reader.c ${PORT}/mister/mister_log.c ${PORT}/mister/mister_sys.c
             ${PORT}/sdl/test_mode.c ${PORT}/sdl/menu_font.c ${PORT}/sdl/hunt.c ${PORT}/sdl/diag.c
@@ -493,6 +505,11 @@ elseif(MVC2_SDL3 AND NOT NINTENDO_3DS)
     target_link_libraries(mvc2_port PRIVATE SDL3::SDL3)
 elseif(MVC2_MISTER)
     target_link_libraries(mvc2_port PRIVATE pthread)
+    if(MVC2_PANDORY_GL)
+        find_package(SDL2 REQUIRED)
+        set(SDL_LIBS SDL2::SDL2)
+        target_link_libraries(mvc2_port PRIVATE SDL2::SDL2)
+    endif()
 elseif(NOT NINTENDO_3DS)
     find_package(SDL2 REQUIRED)
     set(SDL_LIBS SDL2::SDL2main SDL2::SDL2)

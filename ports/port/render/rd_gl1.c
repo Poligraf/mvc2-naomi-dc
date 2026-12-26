@@ -3730,6 +3730,10 @@ static void read_scaled(uint32_t* argb) {
 }
 
 void rd_gl1_read(uint32_t* argb) {
+    if (glClear == NULL) {      /* no GL started (a run with MVC2_GL=null): a black picture */
+        memset(argb, 0, RD_WIDTH * RD_HEIGHT * sizeof *argb);
+        return;
+    }
     int y, x, rows = RD_HEIGHT;
     uint32_t* at = argb;
     if (crop != 0 && out_w == RD_WIDTH && out_h == RD_HEIGHT - 2 * crop) {
@@ -3772,6 +3776,10 @@ void rd_gl1_read(uint32_t* argb) {
 /* a window narrower than the game's picture (a CRT's visible area) as the screen shows it: the frame shown last, in
    the middle with black around it, however it was drawn. Any other window as rd_gl1_read has it */
 void rd_gl1_read_shown(uint32_t* argb) {
+    if (glClear == NULL) {      /* no GL started (a run with MVC2_GL=null): a black picture */
+        memset(argb, 0, RD_WIDTH * RD_HEIGHT * sizeof *argb);
+        return;
+    }
     enum { GL_FRONT = 0x0404, GL_BACK = 0x0405 };
     void(GLCALL* read_buffer)(GLenum) = (void(GLCALL*)(GLenum))gl_proc("glReadBuffer");
     int x, y, x0 = (RD_WIDTH - win_w) / 2, y0 = (RD_HEIGHT - win_h) / 2;

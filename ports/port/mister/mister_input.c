@@ -33,6 +33,7 @@ typedef struct {
     uint32_t axes;                  /* and from its stick and hat */
     int coin, select;
     uint64_t quit_since;
+    unsigned char start_down[2];    /* the cabinet's Start keys held (Pandory) */
     int abs_lo[ABS_HAT0Y + 1], abs_hi[ABS_HAT0Y + 1];
 } DEV;
 
@@ -112,6 +113,21 @@ static void drop(int i) {
 
 /* a key's JVS bit for player side (0, 1), or 0 */
 static uint32_t key_bit(int code, int* side) {
+#ifdef MVC2_PANDORY
+    /* the cabinet's keys, as sdl/pandory_keys.h: the columns of its Mortal Kombat remap (A/D assists, B/E punches,
+       C/F kicks), P2 on K-P and the arrows' PageUp/PageDown/Home/End */
+    static const struct {
+        int code, side;
+        uint32_t bit;
+    } keys[] = {
+        { KEY_UP, 0, JVS_UP }, { KEY_DOWN, 0, JVS_DOWN }, { KEY_LEFT, 0, JVS_LEFT }, { KEY_RIGHT, 0, JVS_RIGHT },
+        { KEY_E, 0, JVS_B1 }, { KEY_B, 0, JVS_B2 }, { KEY_A, 0, JVS_B3 }, { KEY_F, 0, JVS_B4 }, { KEY_C, 0, JVS_B5 },
+        { KEY_D, 0, JVS_B6 }, { KEY_1, 0, JVS_START }, { KEY_9, 0, JVS_SERVICE },
+        { KEY_PAGEUP, 1, JVS_UP }, { KEY_PAGEDOWN, 1, JVS_DOWN }, { KEY_HOME, 1, JVS_LEFT }, { KEY_END, 1, JVS_RIGHT },
+        { KEY_O, 1, JVS_B1 }, { KEY_L, 1, JVS_B2 }, { KEY_K, 1, JVS_B3 }, { KEY_P, 1, JVS_B4 }, { KEY_M, 1, JVS_B5 },
+        { KEY_N, 1, JVS_B6 }, { KEY_2, 1, JVS_START },
+    };
+#else
     static const struct {
         int code, side;
         uint32_t bit;
@@ -123,6 +139,7 @@ static uint32_t key_bit(int code, int* side) {
         { KEY_R, 1, JVS_B1 }, { KEY_T, 1, JVS_B2 }, { KEY_Y, 1, JVS_B3 }, { KEY_F, 1, JVS_B4 }, { KEY_G, 1, JVS_B5 },
         { KEY_H, 1, JVS_B6 }, { KEY_2, 1, JVS_START },
     };
+#endif
     size_t i;
     for (i = 0; i < sizeof keys / sizeof keys[0]; i++) {
         if (keys[i].code == code) {
@@ -195,6 +212,18 @@ static void read_dev(int i) {
             if (e->type != EV_KEY || e->value == 2) {
                 continue;
             }
+#ifdef MVC2_PANDORY
+            if (!d->pad && (e->code == KEY_1 || e->code == KEY_2)) {
+                d->start_down[e->code == KEY_2] = (unsigned char)(e->value == 1);
+            }
+            /* hold Start (1, or 2) and press that player's assist 2 (D, or N): quit, as in the cabinet's RetroArch */
+            if (!d->pad && e->value == 1 && ((e->code == KEY_D && d->start_down[0]) || (e->code == KEY_N && d->start_down[1]))) {
+                quit_req = 1;
+            }
+            if (!d->pad && e->code == KEY_6 && e->value == 1) {
+                d->coin = 1;
+            }
+#endif
             if (e->code == (d->pad ? BTN_SELECT : KEY_5)) {
                 d->coin |= e->value == 1;
                 d->select = e->value;
