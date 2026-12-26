@@ -102,6 +102,15 @@ endif()
 add_compile_definitions(MVC2_RAM_BASE=${MVC2_RAM_BASE} MVC2_RAM_SIZE=${MVC2_RAM_SIZE})
 # no fused multiply-add: the same results on each CPU
 add_compile_options(-ffp-contract=off)
+# the Pandory DX's whole program, the game's C too, built from a profile of a run (ports/pandory/pgo.sh): generate, then
+# use in the same build folder, where the objects' .gcda lie beside them
+set(MVC2_PANDORY_PGO "" CACHE STRING "Pandory DX: generate or use a profile, or neither")
+if(MVC2_PANDORY_PGO STREQUAL "generate")
+    add_compile_options(-fprofile-generate)
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fprofile-generate")
+elseif(MVC2_PANDORY_PGO STREQUAL "use")
+    add_compile_options(-fprofile-use -fprofile-correction -Wno-coverage-mismatch)
+endif()
 # a fixed load address, so MVC2_RAM_BASE stays free for the game's RAM
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_compile_options(-fno-pie)
@@ -521,6 +530,10 @@ add_library(mvc2_sys OBJECT ${SYS_SOURCES} ${PORT}/naomi/naomi_state.c ${PORT}/n
             ${PORT}/sys/state_watch.c)
 target_include_directories(mvc2_sys PRIVATE ${PORT}/include ${PORT}/sys)
 target_compile_options(mvc2_sys PRIVATE -O2 -std=${MVC2_HOST_STD} -Wall ${HOST_FLOAT})
+if(MVC2_PANDORY_PGO)
+    # the coroutines' switch is bare assembly: counting in it writes over its arguments
+    target_compile_options(mvc2_sys PRIVATE -fno-profile-generate -fno-profile-arcs -fno-profile-values -fno-profile-use)
+endif()
 if(MVC2_MTRACE)
     target_sources(mvc2_sys PRIVATE ${PORT}/sys/mem_trace.c)
 endif()
