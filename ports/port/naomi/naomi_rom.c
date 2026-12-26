@@ -21,6 +21,9 @@
 
 #ifdef MVC2_MISTER
 #define ROM_MAPPED
+#ifdef MVC2_PANDORY_GL
+#include "../pandory/pandory_rom.h"
+#endif
 #include <sys/mman.h>
 #endif
 
@@ -545,6 +548,9 @@ int naomi_rom_open(const char* dir) {
             setvbuf(image, NULL, _IONBF, 0);
 #ifdef ROM_MAPPED
             mapped_image = map_file(image, ROM_SIZE);
+#ifdef MVC2_PANDORY_GL
+            pandory_rom_opened(fileno(image), mapped_image, ROM_SIZE);
+#endif
 #endif
         } else if (!open_files(dir)) {
             close_files();
@@ -562,6 +568,9 @@ void naomi_rom_close(void) {
         use_reader = 0;
     }
     if (image != NULL) {
+#ifdef MVC2_PANDORY_GL
+        pandory_rom_closing();
+#endif
 #ifdef ROM_MAPPED
         if (mapped_image != NULL) {
             munmap((void*)mapped_image, ROM_SIZE);

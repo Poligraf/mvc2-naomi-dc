@@ -57,6 +57,10 @@ extern int naomi_rom_read(uint32_t offset, void* dst, uint32_t size);
 extern void ctr_rom_stream(uint32_t at, uint32_t size, int loop);
 #endif
 
+#ifdef MVC2_PANDORY_GL
+#include "../pandory/pandory_rom.h"
+#endif
+
 #define S3L_PORTS   8
 #define S3L_HEAD    64          /* the head before a stream's data */
 #define S3L_BUF     0x4000      /* a channel's buffer in the sound RAM, as libsnd must give it */
@@ -120,6 +124,11 @@ static uint8_t s3l_next_ok[S3L_PORTS];
 /* a half buffer of the ROM from rom (the board's DMA reads from 32 bytes) */
 static void s3l_fetch(uint32_t rom, uint8_t* dst)
 {
+#ifdef MVC2_PANDORY_GL
+    if ((rom & 0xFFFF) < S3L_HALF) {        /* once in 64 KB: what is played in the next seconds */
+        pandory_rom_ahead(rom, PANDORY_SONG_AHEAD);
+    }
+#endif
     if (!naomi_rom_read(rom & ~31u, dst, S3L_HALF)) {
         memset(dst, 0, S3L_HALF);
     }
@@ -352,6 +361,13 @@ static const struct {
     { 0x01D23C20, "S080" }, { 0x01DAF260, "S090" }, { 0x01E3F9A0, "S0A0" }, { 0x01ECB1A0, "CAPL" },
     { 0x01EE38E0, "OPEN" }, { 0x01FA02E0, "STAF" },
 };
+
+#ifdef MVC2_PANDORY_GL
+uint32_t s3l_song_at(uint32_t i)
+{
+    return i < sizeof s3l_songs / sizeof s3l_songs[0] ? s3l_songs[i].adr : 0;
+}
+#endif
 
 static void s3l_music_level(int vol)
 {
