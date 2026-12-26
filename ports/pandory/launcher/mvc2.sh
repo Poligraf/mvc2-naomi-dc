@@ -28,9 +28,6 @@ AUDIODEV=internal; export AUDIODEV
 HOLD=""; for P in $(fuser /dev/snd/pcmC*p 2>/dev/null); do case "$P" in *[!0-9]*) continue;; esac; HOLD="$HOLD $P($(cat /proc/$P/comm 2>/dev/null))"; done
 echo "audio: /tmp/alsa_device.cfg = $(cat /tmp/alsa_device.cfg 2>/dev/null), AUDIODEV=$AUDIODEV, card held by:${HOLD:- nobody}" >> "$LOG"
 echo "volume: mixer at $(amixer cget name='Master Playback Volume' 2>/dev/null | sed -n 's/.*: values=//p')" >> "$LOG"
-# The picture: gl4es (desktop GL on the Mali's GLES2) from libs/; the shipped libGL.so.1 must win.
-LD_LIBRARY_PATH="$GAME_DIR/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; export LD_LIBRARY_PATH
-MVC2_LIBGL="$GAME_DIR/libs/libGL.so.1"; export MVC2_LIBGL
 # The cabinet has no coin slot of its own wired for this game: free play (MVC2_FREEPLAY=0 for coins: 5 / 6 are P1 / P2 coin).
 MVC2_FREEPLAY="${MVC2_FREEPLAY:-1}"; export MVC2_FREEPLAY
 # Frame timing every few seconds in the log (a test build; comment out for a release).

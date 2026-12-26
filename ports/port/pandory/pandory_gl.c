@@ -1,19 +1,19 @@
 /*
- * pandory_gl.c  The picture on the Pandory DX: the frame's lists drawn by OpenGL 1.x's fixed function (rd_gl1, the
- * MiSTer's renderer, unchanged) through gl4es (desktop GL on GLES2, shipped as libs/libGL.so.1), on the Mali-400, in a
- * window SDL 2.0.7 opens. It takes the place of upstream's mister_pinedra.c: the same mister_gl_* calls.
+ * pandory_gl.c  The picture on the Pandory DX, in the place of upstream's mister_pinedra.c: the same mister_gl_* calls.
  *
- * The lists are drawn on a thread of their own (always, MVC2_PIPE=0 for the game's thread), which opens the window and
- * the GL and keeps the context current all its life (a context handed on or released blanks the screen on this box:
- * playbook 6.2), while the game makes the next frame on its thread. The swap is followed by a wait for the panel's
- * next refresh through DRM_IOCTL_WAIT_VBLANK (the box's SDL presents without waiting), so the whole loop is paced by
- * the display, 59.5 Hz, and the sound follows what is shown (mister_audio.c's frame_rate).
+ * rd_gl1 (the MiSTer's renderer) puts the frame's lists in order and makes OpenGL 1.x calls, which pg_front.c records;
+ * pg_back.c plays the recording with OpenGL ES 2 on the Mali-400, in a window SDL 2.0.7 opens. Three threads, a frame
+ * apart: the game makes a frame, "mvc2-gl" makes the one before into a recording, "mvc2-show" plays the one before that,
+ * swaps, and waits for the panel's refresh through DRM_IOCTL_WAIT_VBLANK (the box's SDL presents without waiting), so
+ * the loop is paced by the display, 59.5 Hz, and the sound follows what is shown (mister_audio.c's frame_rate). The
+ * window, the GL and its context belong to "mvc2-show" all their life (a context handed on or released blanks the
+ * screen on this box: playbook 6.2).
  *
- * MVC2_GL=null: nothing is drawn or shown, for a test with no GPU (qemu); the game runs on the clock.
+ * MVC2_PIPE=0: all on the game's thread. MVC2_SHOW=0: made and played on one thread. MVC2_GL=null: recorded, not played
+ * (a test with no GPU). MVC2_TRACE=file, from frame MVC2_TRACE_FROM: the recordings written for tests/pgreplay.
  */
 
 #define _GNU_SOURCE
-#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -32,10 +32,10 @@
 #include "rd.h"
 #include "rd_gl1.h"
 #include "../nl/nl_port.h"
+#include "pg.h"
 
 static SDL_Window* window;
 static SDL_GLContext context;
-static void* lib;
 static int opened, null_gl, vsynced;
 static int drm = -1;
 
@@ -109,14 +109,13 @@ static int vblank_open(void) {
 
 /* ---- the window and the GL ---- */
 
-static void* gl_proc(const char* name) {
-    void* p = lib != NULL ? dlsym(lib, name) : NULL;
-    return p != NULL ? p : (void*)SDL_GL_GetProcAddress(name);
+static void* es_proc(const char* name) {
+    return SDL_GL_GetProcAddress(name);
 }
 
 static void close_gl(void) {
     if (opened) {
-        rd_gl1_quit();
+        pg_back_quit();
         opened = 0;
     }
     if (context != NULL) {
@@ -133,29 +132,13 @@ static void close_gl(void) {
     }
 }
 
-/* on the drawing thread */
+/* the window and the GL, on the thread that plays */
 static int open_gl(void) {
-    const char* path = getenv("MVC2_LIBGL");
-    const char* words = getenv("MVC2_GL1");
-    char own[512];
     int w = RD_WIDTH, h = RD_HEIGHT;
     if (getenv("MVC2_GL") != NULL && strcmp(getenv("MVC2_GL"), "null") == 0) {
         null_gl = 1;
-        host_log("gl: null (nothing drawn or shown)");
+        host_log("gl: null (recorded, nothing drawn or shown)");
         return 1;
-    }
-    /* gl4es: GLES2 under it, no banner, mediump in the fragment shaders (the Mali-400 has no highp there) */
-    setenv("LIBGL_ES", "2", 1);
-    setenv("LIBGL_NOBANNER", "1", 0);
-    setenv("LIBGL_NOHIGHP", "1", 0);
-    if (path == NULL) {
-        snprintf(own, sizeof own, "libs/libGL.so.1");
-        path = access(own, R_OK) == 0 ? own : "libGL.so.1";
-    }
-    lib = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
-    if (lib == NULL) {
-        host_log("gl: %s", dlerror());
-        return 0;
     }
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
         host_log("gl: SDL_INIT_VIDEO: %s", SDL_GetError());
@@ -186,16 +169,7 @@ static int open_gl(void) {
     SDL_GL_SetSwapInterval(0);      /* the box's SDL ignores it; the refresh is waited for below */
     SDL_GL_GetDrawableSize(window, &w, &h);
     host_log("gl: window %dx%d, %s", w, h, SDL_GetCurrentVideoDriver());
-    if (w < RD_WIDTH || h < RD_HEIGHT) {
-        w = RD_WIDTH, h = RD_HEIGHT;
-    }
-    /* RGBA8 textures, sprite tiles pooled, the opaque list nearest first so the GPU skips what it hides. No "mips":
-       it asks for GL_GENERATE_MIPMAP, which gl4es on GLES2 does not do, so every such texture is incomplete and
-       samples black (found with ports/pandory/tests/gl4es_modes on the PC: all 24 shading modes then match native GL) */
-    rd_gl1_options(words != NULL ? words : "less pool");
-    rd_gl1_size(RD_WIDTH, RD_HEIGHT);
-    if (!rd_gl1_init(gl_proc)) {
-        host_log("gl: rd_gl1 could not start (the GL's calls or texture units fall short)");
+    if (!pg_back_init(es_proc)) {
         close_gl();
         return 0;
     }
@@ -213,25 +187,193 @@ static void pin(int cpu) {
     }
 }
 
-static void swap_now(void) {
-    static uint64_t swap_sum, wait_sum, worst_swap;
-    static unsigned n;
-    uint64_t a, b, c;
+/* ---- the recordings: made on one thread, played and shown on another ---- */
+
+static PG_FRAME slots[2];
+static int making;                  /* the slot being recorded */
+static int apart;                   /* "mvc2-show" plays */
+static pthread_t shower;
+static pthread_mutex_t slock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t schanged = PTHREAD_COND_INITIALIZER;
+static int queued = -1, playing = -1, show_state, show_quit;
+static FILE* trace;
+static unsigned trace_from, recorded;
+
+/* a frame as the trace has it: before trace_from, its textures alone */
+static void trace_buf(const PG_BUF* b, int all) {
+    uint32_t n = 0;
+    size_t at;
+    for (at = 0; at < b->n; at += ((const PG_HEAD*)(b->p + at))->size) {
+        const PG_HEAD* h = (const PG_HEAD*)(b->p + at);
+        n += all || h->op <= PG_DELETE ? h->size : 0;
+    }
+    fwrite(&n, 4, 1, trace);
+    for (at = 0; at < b->n; at += ((const PG_HEAD*)(b->p + at))->size) {
+        const PG_HEAD* h = (const PG_HEAD*)(b->p + at);
+        if (all || h->op <= PG_DELETE) {
+            fwrite(h, h->size, 1, trace);
+        }
+    }
+}
+
+static void trace_frame(const PG_FRAME* f) {
+    int all = recorded >= trace_from;
+    uint32_t v[9] = { 0x31474750u, recorded, f->stride, f->off[0], f->off[1], f->off[2], f->off[3],
+                      all ? (uint32_t)f->verts.n : 0, all ? (uint32_t)f->idx.n : 0 };
+    fwrite(v, sizeof v, 1, trace);
+    trace_buf(&f->pre, all);
+    trace_buf(&f->ops, all);
+    fwrite(f->verts.p, v[7], 1, trace);
+    fwrite(f->idx.p, v[8], 1, trace);
+}
+
+#ifdef PG_TEST
+void pg_test_play(const PG_FRAME* f);       /* tests/pgreplay/threads.c: reads all of it */
+#endif
+
+static void play(const PG_FRAME* f) {
+    static uint64_t play_sum, swap_sum, wait_sum, worst;
+    static unsigned n, in, out;
+    uint64_t t[4];
     if (null_gl) {
+#ifdef PG_TEST
+        pg_test_play(f);
+#endif
         return;
     }
-    a = mister_us();
+    t[0] = mister_us();
+    pg_back_play(f);
+    t[1] = mister_us();
     SDL_GL_SwapWindow(window);
-    b = mister_us();
-    if (vsynced && getenv("MVC2_SWAPWAIT") == NULL) {
+    t[2] = mister_us();
+    if (vsynced) {
         vblank(1, NULL);
     }
-    c = mister_us();
-    swap_sum += b - a, wait_sum += c - b, worst_swap = b - a > worst_swap ? b - a : worst_swap;
+    t[3] = mister_us();
+    play_sum += t[1] - t[0], swap_sum += t[2] - t[1], wait_sum += t[3] - t[2];
+    worst = t[2] - t[0] > worst ? t[2] - t[0] : worst;
+    in += f->draws_in, out += f->draws;
     if (++n == 300) {
-        host_log("gl: a swap takes %.2f ms (worst %.2f), the refresh wait after it %.2f ms, over 300 frames",
-                 swap_sum / 300000.0, worst_swap / 1000.0, wait_sum / 300000.0);
-        swap_sum = wait_sum = worst_swap = 0, n = 0;
+        host_log("show: play %.2f swap %.2f (worst together %.2f) refresh wait %.2f ms, %u draws of %u asked, a frame; %d "
+                 "programs", play_sum / 300e3, swap_sum / 300e3, worst / 1e3, wait_sum / 300e3, out / 300, in / 300,
+                 pg_back_programs);
+        play_sum = swap_sum = wait_sum = worst = 0, n = in = out = 0;
+    }
+}
+
+static void* show_main(void* arg) {
+    int ok, k;
+    (void)arg;
+    pthread_setname_np(pthread_self(), "mvc2-show");
+    ok = open_gl();
+    pthread_mutex_lock(&slock);
+    show_state = ok ? 1 : -1;
+    pthread_cond_broadcast(&schanged);
+    while (ok) {
+        while (queued < 0 && !show_quit) {
+            pthread_cond_wait(&schanged, &slock);
+        }
+        if (queued < 0) {
+            break;
+        }
+        k = playing = queued;
+        queued = -1;
+        pthread_cond_broadcast(&schanged);
+        pthread_mutex_unlock(&slock);
+        play(&slots[k]);
+        pthread_mutex_lock(&slock);
+        playing = -1;
+        pthread_cond_broadcast(&schanged);
+    }
+    pthread_mutex_unlock(&slock);
+    if (ok) {
+        close_gl();
+    }
+    return NULL;
+}
+
+/* the frame recorded is played (or handed to be), and the next one's slot taken */
+static void submit(void) {
+    int k = making;
+    pg_end();
+    if (trace != NULL) {
+        trace_frame(&slots[k]);
+    }
+    recorded++;
+    if (!apart) {
+        play(&slots[k]);
+    } else {
+        pthread_mutex_lock(&slock);
+        while (queued >= 0) {
+            pthread_cond_wait(&schanged, &slock);
+        }
+        queued = k;
+        pthread_cond_broadcast(&schanged);
+        making = !k;
+        while (playing == making || queued == making) {
+            pthread_cond_wait(&schanged, &slock);
+        }
+        pthread_mutex_unlock(&slock);
+    }
+    pg_begin(&slots[making]);
+}
+
+/* the GL opened, on a thread of its own or this one, and rd_gl1 on the recorder */
+static int open_all(void) {
+    const char* words = getenv("MVC2_GL1");
+    const char* e = getenv("MVC2_SHOW");
+    int ok;
+    apart = e == NULL || atoi(e) != 0;
+    if (apart && pthread_create(&shower, NULL, show_main, NULL) == 0) {
+        pthread_mutex_lock(&slock);
+        while (show_state == 0) {
+            pthread_cond_wait(&schanged, &slock);
+        }
+        ok = show_state > 0;
+        pthread_mutex_unlock(&slock);
+        if (!ok) {
+            pthread_join(shower, NULL);
+        }
+    } else {
+        apart = 0;
+        ok = open_gl();
+    }
+    if (!ok) {
+        return 0;
+    }
+    if (getenv("MVC2_TRACE") != NULL) {
+        trace = fopen(getenv("MVC2_TRACE"), "wb");
+        trace_from = getenv("MVC2_TRACE_FROM") != NULL ? (unsigned)atoi(getenv("MVC2_TRACE_FROM")) : 0;
+    }
+    pg_merge = getenv("MVC2_MERGE") == NULL || atoi(getenv("MVC2_MERGE")) != 0;
+    /* RGBA8 textures, sprite tiles pooled, the opaque list nearest first so the GPU skips what it hides */
+    rd_gl1_options(words != NULL ? words : "less pool");
+    rd_gl1_size(RD_WIDTH, RD_HEIGHT);
+    making = 0;
+    pg_begin(&slots[0]);
+    if (!rd_gl1_init(pg_proc)) {
+        host_log("gl: rd_gl1 could not start");
+        return 0;
+    }
+    host_log("gl: recorded%s", apart ? ", played on a thread of its own" : " and played on one thread");
+    return 1;
+}
+
+static void close_all(void) {
+    rd_gl1_quit();
+    if (apart) {
+        pthread_mutex_lock(&slock);
+        show_quit = 1;
+        pthread_cond_broadcast(&schanged);
+        pthread_mutex_unlock(&slock);
+        pthread_join(shower, NULL);
+        apart = 0;
+    } else {
+        close_gl();
+    }
+    if (trace != NULL) {
+        fclose(trace);
+        trace = NULL;
     }
 }
 
@@ -265,6 +407,53 @@ static RD_GL1_MEMORY last_memory;
 static uint32_t last_draw_us;
 void (*mister_gl_drawn)(unsigned frame);
 
+/* MVC2_LISTS=file: the frames from MVC2_TRACE_FROM on as rd_gl1 gets them, every 50th, for tests/pgreplay/lists.c */
+static void lists_out(const RD_FRAME* f) {
+    static FILE* o;
+    static unsigned n;
+    static int tried;
+    static uint8_t had[NL_MAX_TEX];
+    int32_t h[5] = { 0x3154534C, f->ntris[0], f->ntris[1], f->ntris[2], f->nstates };
+    int i, l;
+    if (!tried) {
+        tried = 1;
+        o = getenv("MVC2_LISTS") != NULL ? fopen(getenv("MVC2_LISTS"), "wb") : NULL;
+    }
+    if (o == NULL || n++ < (getenv("MVC2_TRACE_FROM") ? (unsigned)atoi(getenv("MVC2_TRACE_FROM")) : 0) || n % 50 != 0) {
+        return;
+    }
+    memset(had, 0, sizeof had);
+    fwrite(h, sizeof h, 1, o);
+    fwrite(f->background, sizeof f->background, 1, o);
+    fwrite(palette, sizeof palette, 1, o);
+    fwrite(&fog, sizeof fog, 1, o);
+    for (l = 0; l < RD_LISTS; l++) {
+        fwrite(f->tris[l], sizeof(RD_TRI), (size_t)f->ntris[l], o);
+    }
+    for (i = 0; i < f->nstates; i++) {
+        RD_STATE s = f->states[i];
+        const RD_TEXTURE* t = s.tex;
+        int32_t k = t != NULL ? (int32_t)(t - texs) : -1, m[7];
+        fwrite(&k, 4, 1, o);
+        fwrite(&s, offsetof(RD_STATE, tex), 1, o);
+        fwrite(&s.palette, 2, 1, o);
+        if (k >= 0 && !had[k]) {
+            size_t b = t->format >= RD_PAL4 ? 1 : 2;
+            had[k] = 1;
+            m[0] = t->width, m[1] = t->height, m[2] = t->format, m[3] = (int32_t)t->serial, m[4] = t->levels, m[5] = t->corner;
+            m[6] = t->texels != NULL;
+            fwrite(m, sizeof m, 1, o);
+            if (t->texels != NULL) {
+                fwrite(t->texels, b, (size_t)t->width * t->height, o);
+            }
+            for (l = 1; l <= t->levels; l++) {
+                fwrite(t->mip[l], b, (size_t)(t->width >> l) * (t->height >> l), o);
+            }
+        }
+    }
+    fflush(o);
+}
+
 static void* render_main(void* arg) {
     (void)arg;
     pthread_setname_np(pthread_self(), "mvc2-gl");
@@ -272,7 +461,7 @@ static void* render_main(void* arg) {
         pin(atoi(getenv("MVC2_GL_CPU")));
     }
     {
-        int ok = open_gl();
+        int ok = open_all();
         pthread_mutex_lock(&lock);
         state = ok ? 1 : -1;
         pthread_cond_broadcast(&changed);
@@ -298,27 +487,24 @@ static void* render_main(void* arg) {
         reading = 1;
         if (f == NULL) {
             pthread_mutex_unlock(&lock);
-            if (!null_gl) {
-                rd_gl1_show(work.shown);
-            }
+            rd_gl1_show(work.shown);
             pthread_mutex_lock(&lock);
             reading = 0;
             pthread_cond_broadcast(&changed);
             pthread_mutex_unlock(&lock);
-            swap_now();
+            submit();
             continue;
         }
         t0 = mister_us();
         cycle_us = took_at != 0 ? t0 - took_at : 0;
         took_at = t0;
         pthread_mutex_unlock(&lock);
-        if (!null_gl) {
-            rd_gl1_draw_frame(f, palette, &fog);
-        }
+        lists_out(f);
+        rd_gl1_draw_frame(f, palette, &fog);
         pthread_mutex_lock(&lock);
         last_stats = rd_gl1_stats;
         last_draw_us = (uint32_t)(mister_us() - t0);
-        if (frame % 60 == 0 && !null_gl) {
+        if (frame % 60 == 0) {
             rd_gl1_memory(&last_memory);
         }
         reading = 0;
@@ -327,9 +513,9 @@ static void* render_main(void* arg) {
         if (mister_gl_drawn != NULL) {
             mister_gl_drawn(frame);
         }
-        swap_now();
+        submit();
     }
-    close_gl();
+    close_all();
     return NULL;
 }
 
@@ -364,7 +550,7 @@ int mister_gl_init(void) {
             return r;
         }
     }
-    return open_gl();
+    return open_all();
 }
 
 int mister_gl_piped(void) {
@@ -457,28 +643,24 @@ void mister_gl_memory(RD_GL1_MEMORY* m) {
         pthread_mutex_lock(&lock);
         *m = last_memory;
         pthread_mutex_unlock(&lock);
-    } else if (!null_gl) {
+    } else {
         rd_gl1_memory(m);
     }
 }
 
 void mister_gl_draw(void) {
-    if (!null_gl) {
-        rd_gl1_end_frame();
-    }
+    rd_gl1_end_frame();
 }
 
 void mister_gl_swap(void) {
-    swap_now();
+    submit();
 }
 
 /* a whole picture shown, drawn by the time this returns */
 void mister_gl_show(const uint32_t* argb) {
     if (!piped) {
-        if (!null_gl) {
-            rd_gl1_show(argb);
-        }
-        swap_now();
+        rd_gl1_show(argb);
+        submit();
         return;
     }
     pthread_mutex_lock(&lock);
@@ -499,7 +681,7 @@ int mister_gl_crop(void) {
 }
 
 int mister_gl_vsynced(void) {
-    return (opened || piped) && vsynced;
+    return vsynced;
 }
 
 void mister_gl_watch(void) {
@@ -515,5 +697,5 @@ void mister_gl_exit(void) {
         piped = 0;
         return;
     }
-    close_gl();
+    close_all();
 }

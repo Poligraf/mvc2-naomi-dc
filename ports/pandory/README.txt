@@ -19,7 +19,6 @@ CONTROLS (player 1 / player 2)
   Light kick:  F / P       Heavy kick:  C / M
   Assist 1:    A / K       Assist 2:    D / N      (the columns of the cabinet's Mortal Kombat layout)
   Start: 1 / 2     Coin: 5 / 6 (the launcher starts the game in free play: Start alone is enough)
-  Menu (settings/test): press Start 1 and Start 2 together.
   Quit: hold Start and Assist 2 (1 + D for player 1, 2 + N for player 2).
 
 FILES IT CREATES
@@ -29,9 +28,11 @@ FILES IT CREATES
 SWITCHES (set in roms_pandory/scripts/mvc2.sh)
   MVC2_FREEPLAY=0   coins needed        MVC2_STATS=300   frame timing in the log every 300 frames
   MVC2_PIPE=0       draw on the game's thread    MVC2_GL_CPU=n    pin the drawing thread to core n
+  MVC2_SHOW=0       make and show the picture on one thread    MVC2_MERGE=0    do not join draws
+  MVC2_VBO=0        vertices from memory                       MVC2_GL1="less pool atlas"   sprites on shared pages
 
 NOT DONE / UNKNOWN
-  The picture is drawn by OpenGL through gl4es on the Mali-400, in a thread of its own; the sound has a thread of its own.
+  The picture is drawn by the Mali-400 (OpenGL ES 2): one thread makes it, another plays and shows it; the sound has a thread of its own.
   Whether it holds 60 fps is not measured yet: send back the "mvc2.log". 1280x720 and the Dreamcast version are not done.
 
 Licence: AGPL-3.0 (LICENSE.txt). Built with Linaro GCC 6.3.1 against SDL 2.0.7.

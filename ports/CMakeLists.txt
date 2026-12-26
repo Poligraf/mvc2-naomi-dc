@@ -33,9 +33,9 @@ option(MVC2_SDL3 "the PC front end on SDL3, with the GPU renderer (OFF: SDL2)" O
 # the MiSTer (DE10-Nano, 32-bit ARM Linux): no SDL, its own front end (port/mister), drawn on the Pinedra GPU core by
 # its OpenGL (rd_gl1), its libGL.so.1 loaded at run time, so linked dynamically
 option(MVC2_MISTER "the MiSTer front end" OFF)
-# the Pandory DX: the MiSTer front end's loop and threads (port/mister) with its picture drawn by rd_gl1 through gl4es in
-# an SDL 2.0.7 GLES2 window, its sound on SDL's queue, and the cabinet's keys (port/pandory)
-option(MVC2_PANDORY_GL "the Pandory DX front end: the MiSTer's, on SDL2 and gl4es" OFF)
+# the Pandory DX: the MiSTer front end's loop and threads (port/mister) with its picture made by rd_gl1 and played with
+# OpenGL ES 2 (port/pandory/pg_*.c) in an SDL 2.0.7 window, its sound on SDL's queue, and the cabinet's keys (port/pandory)
+option(MVC2_PANDORY_GL "the Pandory DX front end: the MiSTer's, on SDL2 and OpenGL ES 2" OFF)
 if(MVC2_PANDORY_GL)
     set(MVC2_MISTER ON)
     add_compile_definitions(MVC2_PANDORY_GL MVC2_PANDORY)
@@ -372,7 +372,7 @@ else()
     endif()
     if(MVC2_MISTER)
         if(MVC2_PANDORY_GL)
-            set(MISTER_GL_SOURCES ${PORT}/pandory/pandory_gl.c ${PORT}/pandory/pandory_audio.c)
+            set(MISTER_GL_SOURCES ${PORT}/pandory/pandory_gl.c ${PORT}/pandory/pg_front.c ${PORT}/pandory/pg_back.c ${PORT}/pandory/pandory_audio.c)
         else()
             set(MISTER_GL_SOURCES ${PORT}/mister/mister_pinedra.c ${PORT}/mister/mister_audio.c)
         endif()

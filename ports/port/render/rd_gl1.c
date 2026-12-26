@@ -907,9 +907,7 @@ static GTEX* texture(const RD_TEXTURE* t, int palette, int sampling) {
             tex_why = "no memory to convert its texels";
             return NULL;
         }
-        /* a sub-image into a texture gl4es made with another format or type is an INVALID_OPERATION on the Pandory (the
-           Mali's GLES2): the texture is always made again (a few KB a frame) */
-        if (1) {
+        if (remake) {
             glTexImage2D(GL_TEXTURE_2D, k, format == GL_RGB ? GL_RGB : GL_RGBA, w, h, 0, format, type, d);
         } else {
             glTexSubImage2D(GL_TEXTURE_2D, k, 0, 0, w, h, format, type, d);
