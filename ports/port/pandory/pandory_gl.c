@@ -189,9 +189,10 @@ static int open_gl(void) {
     if (w < RD_WIDTH || h < RD_HEIGHT) {
         w = RD_WIDTH, h = RD_HEIGHT;
     }
-    /* RGBA8 textures, sprite tiles pooled, the opaque list nearest first so the GPU skips what it hides, mipmaps; the
-       window's rows as GL has them (no PND origin extension here) */
-    rd_gl1_options(words != NULL ? words : "less pool mips");
+    /* RGBA8 textures, sprite tiles pooled, the opaque list nearest first so the GPU skips what it hides. No "mips":
+       it asks for GL_GENERATE_MIPMAP, which gl4es on GLES2 does not do, so every such texture is incomplete and
+       samples black (found with ports/pandory/tests/gl4es_modes on the PC: all 24 shading modes then match native GL) */
+    rd_gl1_options(words != NULL ? words : "less pool");
     rd_gl1_size(RD_WIDTH, RD_HEIGHT);
     if (!rd_gl1_init(gl_proc)) {
         host_log("gl: rd_gl1 could not start (the GL's calls or texture units fall short)");
