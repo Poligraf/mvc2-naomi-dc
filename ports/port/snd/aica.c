@@ -12,6 +12,12 @@
 #if defined(__ARM_FEATURE_SAT) || defined(__ARM_FEATURE_DSP)
 #include <arm_acle.h>
 #endif
+#if (defined(__ARM_FEATURE_SAT) || defined(__ARM_FEATURE_DSP)) && defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 7
+/* GCC 6 (the Pandory DX's Linaro) has the feature macros but its arm_acle.h lacks these three: the instructions direct */
+#define __ssat(v, n) ({ int32_t r_; __asm__("ssat %0, %2, %1" : "=r"(r_) : "r"((int32_t)(v)), "I"(n)); r_; })
+#define __usat(v, n) ({ int32_t r_; __asm__("usat %0, %2, %1" : "=r"(r_) : "r"((int32_t)(v)), "I"(n)); r_; })
+#define __smlawb(a, b, c) ({ int32_t r_; __asm__("smlawb %0, %1, %2, %3" : "=r"(r_) : "r"((int32_t)(a)), "r"((int32_t)(b)), "r"((int32_t)(c))); r_; })
+#endif
 
 #include "naomi_host.h"
 #include "aica.h"

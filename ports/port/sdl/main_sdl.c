@@ -1868,6 +1868,11 @@ static int system_japanese(void) {
 #ifdef MVC2_SDL3
     SDL_Locale** l = SDL_GetPreferredLocales(NULL);
     int ja = l != NULL && l[0] != NULL && strcmp(l[0]->language, "ja") == 0;
+#elif defined(MVC2_SDL2_OLD)
+    /* SDL 2.0.7 has no SDL_GetPreferredLocales: LANG, as the stock system sets it */
+    const char* env = getenv("LANG");
+    void* l = NULL;
+    int ja = env != NULL && strncmp(env, "ja", 2) == 0;
 #else
     SDL_Locale* l = SDL_GetPreferredLocales();
     int ja = l != NULL && l[0].language != NULL && strcmp(l[0].language, "ja") == 0;
@@ -1928,7 +1933,9 @@ int main(int argc, char** argv) {
 #ifdef MVC2_SDL3
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | (test_run ? 0 : SDL_INIT_GAMEPAD))) {
 #else
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | (test_run ? 0 : SDL_INIT_GAMECONTROLLER)) != 0) {
 #endif
         char text[300];

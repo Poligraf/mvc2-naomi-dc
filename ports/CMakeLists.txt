@@ -5,6 +5,12 @@
 #   psp-cmake -G Ninja -B build-psp && ninja -C build-psp               (pspdev: the Dreamcast's EBOOT.PBP)
 cmake_minimum_required(VERSION 3.21)
 project(mvc2_ports C)
+# the port's own C: gnu17 (gcc 8+); the Pandory DX's Linaro GCC 6.3 has gnu11
+set(MVC2_HOST_STD gnu17 CACHE STRING "the C standard of the port's own sources")
+option(MVC2_SDL2_OLD "SDL 2.0.7 (the Pandory DX): no locale list, no connection state" OFF)
+if(MVC2_SDL2_OLD)
+    add_compile_definitions(MVC2_SDL2_OLD)
+endif()
 if(WIN32)
     enable_language(RC)
     set(MVC2_VERSION "dev" CACHE STRING "the version in the executables' Windows version information")
@@ -472,7 +478,7 @@ add_library(mvc2_port OBJECT ${NAOMI_SOURCES} ${HOST_SOURCES})
 target_include_directories(mvc2_port PRIVATE ${PORT}/include ${PORT}/sys ${PORT}/render ${PORT}/nl ${PORT}/snd)
 # the library routines take the game's own types from its headers
 set_source_files_properties(${PORT}/naomi/nl_am.c PROPERTIES INCLUDE_DIRECTORIES ${GAME}/include)
-target_compile_options(mvc2_port PRIVATE -O2 -std=gnu17 -fwrapv -fno-strict-aliasing -fsigned-char -Wall ${HOST_ABI} ${HOST_FLOAT}
+target_compile_options(mvc2_port PRIVATE -O2 -std=${MVC2_HOST_STD} -fwrapv -fno-strict-aliasing -fsigned-char -Wall ${HOST_ABI} ${HOST_FLOAT}
                        ${MTRACE_PORT})
 if(PSP)
     target_compile_definitions(mvc2_port PRIVATE RD_ABGR)     # the GE's 8888 texels
@@ -493,7 +499,7 @@ endif()
 add_library(mvc2_sys OBJECT ${SYS_SOURCES} ${PORT}/naomi/naomi_state.c ${PORT}/naomi/state_min.c ${PORT}/naomi/state_undo.c
             ${PORT}/sys/state_watch.c)
 target_include_directories(mvc2_sys PRIVATE ${PORT}/include ${PORT}/sys)
-target_compile_options(mvc2_sys PRIVATE -O2 -std=gnu17 -Wall ${HOST_FLOAT})
+target_compile_options(mvc2_sys PRIVATE -O2 -std=${MVC2_HOST_STD} -Wall ${HOST_FLOAT})
 if(MVC2_MTRACE)
     target_sources(mvc2_sys PRIVATE ${PORT}/sys/mem_trace.c)
 endif()
@@ -608,7 +614,7 @@ function(mvc2_program NAME)
     if(P_LOCAL)
         add_library(${NAME}_local OBJECT ${P_LOCAL})
         target_include_directories(${NAME}_local PRIVATE ${PORT}/include ${GAME}/include)
-        target_compile_options(${NAME}_local PRIVATE -O2 -std=gnu17 -fwrapv -fno-strict-aliasing -fsigned-char -Wall
+        target_compile_options(${NAME}_local PRIVATE -O2 -std=${MVC2_HOST_STD} -fwrapv -fno-strict-aliasing -fsigned-char -Wall
                                ${HOST_ABI} ${HOST_FLOAT} ${MTRACE_PORT})
         list(APPEND P_HOST ${NAME}_local)
         set(LOCAL_OBJECTS "$<JOIN:$<TARGET_OBJECTS:${NAME}_local>,\n>\n")
@@ -675,7 +681,7 @@ list(APPEND DC_SOURCES ${DC_ONLY_SOURCES})
 add_library(mvc2_dc OBJECT ${PORT}/dc/dc_board.c ${PORT}/dc/dc_gd.c ${PORT}/dc/dc_shinobi.c ${PORT}/dc/dc_adx.c
             ${PORT}/dc/dc_vmu.c)
 target_include_directories(mvc2_dc PRIVATE ${PORT}/include ${GAME}/include ${PORT}/snd)
-target_compile_options(mvc2_dc PRIVATE -O2 -std=gnu17 -fwrapv -fno-strict-aliasing -fsigned-char -Wall ${HOST_ABI} ${HOST_FLOAT}
+target_compile_options(mvc2_dc PRIVATE -O2 -std=${MVC2_HOST_STD} -fwrapv -fno-strict-aliasing -fsigned-char -Wall ${HOST_ABI} ${HOST_FLOAT}
                        ${MTRACE_PORT})
 mvc2_program(dc PROGRAM dc SOURCES ${DC_SOURCES} DEFINITIONS TARGET_DC BUILD_DATE=20000529
              HOST mvc2_port mvc2_lib mvc2_dc)
@@ -838,7 +844,7 @@ function(mvc2_executable TARGET)
         target_link_libraries(${TARGET} PRIVATE mvc2_gekkonet)
         target_link_options(${TARGET} PRIVATE -static-libstdc++ -static-libgcc)
     endif()
-    target_compile_options(${TARGET} PRIVATE -O2 -std=gnu17 -Wall ${HOST_FLOAT})
+    target_compile_options(${TARGET} PRIVATE -O2 -std=${MVC2_HOST_STD} -Wall ${HOST_FLOAT})
     foreach(p ${ARGN})
         # the addresses of the names the program keeps in place (NAME.sys_font_thd)
         target_link_options(${TARGET} PRIVATE @${GEN}/${p}/host_defsyms.rsp)

@@ -78,6 +78,8 @@ static inline SDL_Gamepad* pad_open_added(const SDL_Event* e) {
 #define SDL_GAMEPAD_BUTTON_NORTH SDL_CONTROLLER_BUTTON_Y
 #define SDL_GAMEPAD_BUTTON_BACK SDL_CONTROLLER_BUTTON_BACK
 #define SDL_GAMEPAD_BUTTON_START SDL_CONTROLLER_BUTTON_START
+#define SDL_GAMEPAD_BUTTON_LEFT_STICK SDL_CONTROLLER_BUTTON_LEFTSTICK
+#define SDL_GAMEPAD_BUTTON_RIGHT_STICK SDL_CONTROLLER_BUTTON_RIGHTSTICK
 #define SDL_GAMEPAD_BUTTON_LEFT_SHOULDER SDL_CONTROLLER_BUTTON_LEFTSHOULDER
 #define SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER SDL_CONTROLLER_BUTTON_RIGHTSHOULDER
 #define SDL_GAMEPAD_BUTTON_DPAD_UP SDL_CONTROLLER_BUTTON_DPAD_UP
@@ -93,6 +95,14 @@ static inline SDL_Gamepad* pad_open_added(const SDL_Event* e) {
 #define SDL_GAMEPAD_AXIS_COUNT SDL_CONTROLLER_AXIS_MAX
 
 #define SDL_RenderTexture SDL_RenderCopy
+#define SDL_SetLogOutputFunction SDL_LogSetOutputFunction
+#ifdef MVC2_SDL2_OLD
+/* SDL 2.0.7 has no SDL_OpenURL (2.0.14): the cabinet has no browser */
+static inline int SDL_OpenURL(const char* url) {
+    (void)url;
+    return -1;
+}
+#endif
 
 #define SDL_Mutex SDL_mutex
 #define SDL_Condition SDL_cond

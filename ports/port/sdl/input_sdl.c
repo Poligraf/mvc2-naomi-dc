@@ -201,12 +201,18 @@ void input_set(int pl, int action, const BINDING* b) {
 
 /* a pad as the log's devices lines give it: its name, ids and connection (wireless: Bluetooth or a dongle) */
 static void pad_log(const char* what, SDL_Gamepad* pad, int player) {
+#ifdef MVC2_SDL2_OLD
+    /* SDL 2.0.7 (the Pandory DX) has no connection state or vendor/product ids */
+    const char* name = SDL_GetGamepadName(pad);
+    host_log("devices: pad %s name=\"%s\" player=%d", what, name != NULL ? name : "?", player);
+#else
     SDL_JoystickConnectionState c = SDL_GetGamepadConnectionState(pad);
     const char* name = SDL_GetGamepadName(pad);
     host_log("devices: pad %s name=\"%s\" vid=%04x pid=%04x connection=%s player=%d", what, name != NULL ? name : "?",
              SDL_GetGamepadVendor(pad), SDL_GetGamepadProduct(pad),
              c == SDL_JOYSTICK_CONNECTION_WIRED ? "wired" : c == SDL_JOYSTICK_CONNECTION_WIRELESS ? "wireless" : "unknown",
              player);
+#endif
 }
 
 void input_event(const SDL_Event* e) {
