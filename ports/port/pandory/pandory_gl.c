@@ -213,12 +213,24 @@ static void pin(int cpu) {
 }
 
 static void swap_now(void) {
+    static uint64_t swap_sum, wait_sum, worst_swap;
+    static unsigned n;
+    uint64_t a, b, c;
     if (null_gl) {
         return;
     }
+    a = mister_us();
     SDL_GL_SwapWindow(window);
-    if (vsynced) {
+    b = mister_us();
+    if (vsynced && getenv("MVC2_SWAPWAIT") == NULL) {
         vblank(1, NULL);
+    }
+    c = mister_us();
+    swap_sum += b - a, wait_sum += c - b, worst_swap = b - a > worst_swap ? b - a : worst_swap;
+    if (++n == 300) {
+        host_log("gl: a swap takes %.2f ms (worst %.2f), the refresh wait after it %.2f ms, over 300 frames",
+                 swap_sum / 300000.0, worst_swap / 1000.0, wait_sum / 300000.0);
+        swap_sum = wait_sum = worst_swap = 0, n = 0;
     }
 }
 

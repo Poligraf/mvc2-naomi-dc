@@ -907,7 +907,9 @@ static GTEX* texture(const RD_TEXTURE* t, int palette, int sampling) {
             tex_why = "no memory to convert its texels";
             return NULL;
         }
-        if (remake) {
+        /* a sub-image into a texture gl4es made with another format or type is an INVALID_OPERATION on the Pandory (the
+           Mali's GLES2): the texture is always made again (a few KB a frame) */
+        if (1) {
             glTexImage2D(GL_TEXTURE_2D, k, format == GL_RGB ? GL_RGB : GL_RGBA, w, h, 0, format, type, d);
         } else {
             glTexSubImage2D(GL_TEXTURE_2D, k, 0, 0, w, h, format, type, d);
@@ -915,7 +917,16 @@ static GTEX* texture(const RD_TEXTURE* t, int palette, int sampling) {
         rd_gl1_stats.upload_bytes += (uint32_t)(w * h * (type == GL_UNSIGNED_BYTE ? 4 : 2));
     }
     rd_gl1_stats.uploads++;
-    gl_check("after a texture's upload");
+    if (told_gl < 8) {
+        GLenum err = glGetError();
+        if (err != 0) {
+            told_gl++;
+            host_log("rd_gl1: frame %u: GL error 0x%04X after a texture's upload: %dx%d, %d levels, format %d, form %d, "
+                     "%s, palette %d, spread %d, clut %d",
+                     frame_no, (unsigned)err, t->width, t->height, t->levels, t->format, form, remake ? "TexImage" : "TexSubImage",
+                     palette, spread_tex, clut_on);
+        }
+    }
     e->serial = t->serial;
     e->pal_hash = ph;
     e->w = t->width, e->h = t->height, e->levels = t->levels, e->format = t->format, e->form = form;

@@ -40,6 +40,9 @@ typedef struct {
 static DEV devs[MAX_DEVS];
 static int ndevs;
 static uint64_t next_scan;
+static char refused[32][40];        /* paths that are neither a pad nor a keyboard: not opened again (a rescan every 2 s
+                                       stalled the game 150 ms on the Pandory, one slow device) */
+static int nrefused;
 static int quit_req;
 
 static int bit(const unsigned long* bits, int n) {
@@ -53,6 +56,11 @@ static void add(const char* path) {
     int fd, i, pads = 0;
     for (i = 0; i < ndevs; i++) {
         if (strcmp(devs[i].path, path) == 0) {
+            return;
+        }
+    }
+    for (i = 0; i < nrefused; i++) {
+        if (strcmp(refused[i], path) == 0) {
             return;
         }
     }
@@ -72,6 +80,9 @@ static void add(const char* path) {
         d->pad = 1;
     } else if (!bit(keys, KEY_A) || !bit(keys, KEY_ENTER)) {
         close(fd);      /* neither a pad nor a keyboard (a mouse, the power button) */
+        if (nrefused < 32) {
+            snprintf(refused[nrefused++], sizeof refused[0], "%s", path);
+        }
         return;
     }
     for (i = 0; i <= ABS_HAT0Y; i++) {
@@ -122,7 +133,7 @@ static uint32_t key_bit(int code, int* side) {
     } keys[] = {
         { KEY_UP, 0, JVS_UP }, { KEY_DOWN, 0, JVS_DOWN }, { KEY_LEFT, 0, JVS_LEFT }, { KEY_RIGHT, 0, JVS_RIGHT },
         { KEY_E, 0, JVS_B1 }, { KEY_B, 0, JVS_B2 }, { KEY_A, 0, JVS_B3 }, { KEY_F, 0, JVS_B4 }, { KEY_C, 0, JVS_B5 },
-        { KEY_D, 0, JVS_B6 }, { KEY_1, 0, JVS_START }, { KEY_9, 0, JVS_SERVICE },
+        { KEY_D, 0, JVS_B6 }, { KEY_1, 0, JVS_START },
         { KEY_PAGEUP, 1, JVS_UP }, { KEY_PAGEDOWN, 1, JVS_DOWN }, { KEY_HOME, 1, JVS_LEFT }, { KEY_END, 1, JVS_RIGHT },
         { KEY_O, 1, JVS_B1 }, { KEY_L, 1, JVS_B2 }, { KEY_K, 1, JVS_B3 }, { KEY_P, 1, JVS_B4 }, { KEY_M, 1, JVS_B5 },
         { KEY_N, 1, JVS_B6 }, { KEY_2, 1, JVS_START },
