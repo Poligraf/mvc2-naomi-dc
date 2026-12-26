@@ -11,6 +11,9 @@
 #include "naomi_host.h"
 #include "naomi_input.h"
 #include "input_sdl.h"
+#ifdef MVC2_PANDORY
+#include "pandory_keys.h"
+#endif
 
 const INPUT_ACTION input_actions[ACTIONS] = {
     { "up", JVS_UP },      { "down", JVS_DOWN }, { "left", JVS_LEFT }, { "right", JVS_RIGHT },
@@ -42,17 +45,36 @@ static const BINDING pad_defaults[ACTIONS][4] = {
     { BUTTON(BACK) },
 };
 
+#ifdef MVC2_PANDORY
+/* the cabinet's keys (pandory_keys.h): the column layout of its Mortal Kombat remap */
+#define PK_CHECK(a, b) _Static_assert((a) == (b), "pandory_keys.h: " #a " is not SDL's " #b)
+PK_CHECK(PK_A, SDL_SCANCODE_A); PK_CHECK(PK_B, SDL_SCANCODE_B); PK_CHECK(PK_C, SDL_SCANCODE_C);
+PK_CHECK(PK_D, SDL_SCANCODE_D); PK_CHECK(PK_E, SDL_SCANCODE_E); PK_CHECK(PK_F, SDL_SCANCODE_F);
+PK_CHECK(PK_K, SDL_SCANCODE_K); PK_CHECK(PK_L, SDL_SCANCODE_L); PK_CHECK(PK_M, SDL_SCANCODE_M);
+PK_CHECK(PK_N, SDL_SCANCODE_N); PK_CHECK(PK_O, SDL_SCANCODE_O); PK_CHECK(PK_P, SDL_SCANCODE_P);
+PK_CHECK(PK_1, SDL_SCANCODE_1); PK_CHECK(PK_2, SDL_SCANCODE_2); PK_CHECK(PK_5, SDL_SCANCODE_5);
+PK_CHECK(PK_6, SDL_SCANCODE_6); PK_CHECK(PK_UP, SDL_SCANCODE_UP); PK_CHECK(PK_DOWN, SDL_SCANCODE_DOWN);
+PK_CHECK(PK_LEFT, SDL_SCANCODE_LEFT); PK_CHECK(PK_RIGHT, SDL_SCANCODE_RIGHT);
+PK_CHECK(PK_PAGEUP, SDL_SCANCODE_PAGEUP); PK_CHECK(PK_PAGEDOWN, SDL_SCANCODE_PAGEDOWN);
+PK_CHECK(PK_HOME, SDL_SCANCODE_HOME); PK_CHECK(PK_END, SDL_SCANCODE_END);
+#else
 static const BINDING key_defaults[2][ACTIONS] = {
     { KEY(UP), KEY(DOWN), KEY(LEFT), KEY(RIGHT), KEY(A), KEY(S), KEY(D), KEY(Z), KEY(X), KEY(C), KEY(1), KEY(5) },
     { KEY(I), KEY(K), KEY(J), KEY(L), KEY(R), KEY(T), KEY(Y), KEY(F), KEY(G), KEY(H), KEY(2), { BIND_NONE } },
 };
+#endif
 
 void input_defaults(int pl, int action) {
     int i, n = 0;
     memset(bindings[pl][action], 0, sizeof bindings[pl][action]);
+#ifdef MVC2_PANDORY
+    bindings[pl][action][n].type = BIND_KEY;
+    bindings[pl][action][n++].code = pk_keys[pl][action];
+#else
     if (key_defaults[pl][action].type != BIND_NONE) {
         bindings[pl][action][n++] = key_defaults[pl][action];
     }
+#endif
     for (i = 0; i < 4 && pad_defaults[action][i].type != BIND_NONE && n < MAX_BINDINGS; i++) {
         bindings[pl][action][n++] = pad_defaults[action][i];
     }
@@ -217,6 +239,26 @@ static void pad_log(const char* what, SDL_Gamepad* pad, int player) {
 
 void input_event(const SDL_Event* e) {
     int i;
+#ifdef MVC2_PANDORY
+    /* Start 1 + Start 2: the menu (F1). Hold Start and press D (P1) or N (P2): quit */
+    if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && !e->key.repeat) {
+        static PK_STATE pk;
+        int c = pk_event(&pk, (int)key_scancode(e), e->type == SDL_EVENT_KEY_DOWN);
+        if (c != PK_NONE) {
+            SDL_Event f;
+            memset(&f, 0, sizeof f);
+            if (c == PK_MENU) {
+                f.type = SDL_EVENT_KEY_DOWN;
+                f.key.keysym.scancode = SDL_SCANCODE_F1;
+                f.key.keysym.sym = SDLK_F1;
+                f.key.state = SDL_PRESSED;
+            } else {
+                f.type = SDL_EVENT_QUIT;
+            }
+            SDL_PushEvent(&f);
+        }
+    }
+#endif
     if (e->type == SDL_EVENT_GAMEPAD_ADDED) {
         SDL_JoystickID id = pad_added_id(e);
         for (i = 0; i < 2; i++) {

@@ -48,6 +48,7 @@ static inline SDL_Gamepad* pad_open_added(const SDL_Event* e) {
 
 #define SDL_EVENT_QUIT SDL_QUIT
 #define SDL_EVENT_KEY_DOWN SDL_KEYDOWN
+#define SDL_EVENT_KEY_UP SDL_KEYUP
 #define SDL_EVENT_GAMEPAD_ADDED SDL_CONTROLLERDEVICEADDED
 #define SDL_EVENT_GAMEPAD_REMOVED SDL_CONTROLLERDEVICEREMOVED
 #define SDL_EVENT_GAMEPAD_BUTTON_DOWN SDL_CONTROLLERBUTTONDOWN
@@ -96,7 +97,7 @@ static inline SDL_Gamepad* pad_open_added(const SDL_Event* e) {
 
 #define SDL_RenderTexture SDL_RenderCopy
 #define SDL_SetLogOutputFunction SDL_LogSetOutputFunction
-#ifdef MVC2_SDL2_OLD
+#if defined(MVC2_SDL2_OLD) && !SDL_VERSION_ATLEAST(2, 0, 14)
 /* SDL 2.0.7 has no SDL_OpenURL (2.0.14): the cabinet has no browser */
 static inline int SDL_OpenURL(const char* url) {
     (void)url;
@@ -155,8 +156,16 @@ static inline void render_at(SDL_Renderer* r, SDL_Texture* t, int x, int y, int 
     SDL_RenderTexture(r, t, NULL, &d);
 }
 
+#ifdef PK_TEST
+/* the host button test (pandory/tests): a fake keyboard */
+extern unsigned char pk_test_keys[512];
+static inline int key_held(SDL_Scancode k) {
+    return pk_test_keys[k] != 0;
+}
+#else
 static inline int key_held(SDL_Scancode k) {
     return SDL_GetKeyboardState(NULL)[k] != 0;
 }
+#endif
 
 #endif
