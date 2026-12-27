@@ -166,6 +166,11 @@ static void save_card(void) {
         unsaved = 1;
         return;
     }
+#ifdef MVC2_PANDORY
+    if (mister_save_later(path, card, sizeof card)) {
+        return;     /* 128 KB to a stick mounted sync: not on the game's thread */
+    }
+#endif
     snprintf(tmp, sizeof tmp, "%s.new", path);
     f = fopen(tmp, "wb");
     if (f == NULL) {

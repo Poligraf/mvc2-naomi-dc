@@ -13,6 +13,9 @@ cp "$HERE/README.txt" "$S/pandory/mvc2/"
 cp "$HERE/../../LICENSE" "$S/pandory/mvc2/LICENSE.txt"
 cp "$HERE/../../NOTICE.md" "$S/pandory/mvc2/NOTICE.txt"
 cp "$HERE/launcher/mvc2.sh" "$S/roms_pandory/scripts/mvc2.sh"
-chmod 755 "$S/pandory/mvc2/mvc2" "$S/roms_pandory/scripts/mvc2.sh"
+sed -e 's/^MODE=arcade .*/MODE=dc/' -e '2,3c\
+# Marvel vs. Capcom 2 (Dreamcast version) launcher for Pandory DX. Lives in <card>/roms_pandory/scripts/;\
+# the game is in <card>/pandory/mvc2/, its disc image in <card>/pandory/mvc2/disc/.' "$HERE/launcher/mvc2.sh" > "$S/roms_pandory/scripts/mvc2_dc.sh"
+chmod 755 "$S/pandory/mvc2/mvc2" "$S"/roms_pandory/scripts/*.sh
 rm -f "$OUT/mvc2.zip"; (cd "$OUT/stage" && zip -q -r -X "$OUT/mvc2.zip" mvc2)
 echo "wrote $OUT/mvc2.zip"

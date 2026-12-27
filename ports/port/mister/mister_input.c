@@ -367,8 +367,15 @@ void mister_net_status(unsigned state, int ping, const char* code) {
     joy->net_state = state;
 }
 
+#ifdef MVC2_PANDORY
+void pandory_unpack_show(uint32_t done_kb, uint32_t total_kb);     /* main_mister.c */
+#endif
+
 void mister_unpacking(const char* name, uint32_t done_kb, uint32_t total_kb) {
     size_t i;
+#ifdef MVC2_PANDORY
+    pandory_unpack_show(done_kb, total_kb);
+#endif
     if (!joy_open() || !joy_unpack) {
         return;
     }

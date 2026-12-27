@@ -307,6 +307,18 @@ static void pause_poll(void) {
 }
 
 #ifdef MVC2_PANDORY
+/* the first start's unpacking, a percent at a time */
+void pandory_unpack_show(uint32_t done_kb, uint32_t total_kb) {
+    static uint32_t shown[RD_WIDTH * RD_HEIGHT];
+    static unsigned was = ~0u;
+    unsigned percent = total_kb != 0 ? (unsigned)((uint64_t)done_kb * 100 / total_kb) : 0;
+    if (percent != was) {
+        was = percent;
+        pandory_unpack_draw(shown, percent);
+        mister_gl_show(shown);
+    }
+}
+
 /* 1 and 2 together in play: the game stops at its next frame, with the port's menu over it */
 static void menu_poll(void) {
     if (test_open || paused || pause_grab || !mister_input_menu()) {
@@ -317,7 +329,7 @@ static void menu_poll(void) {
         return;
     }
     pause_grab = menu_up = 1;
-    pandory_menu_open();
+    pandory_menu_open(strstr(game_title(), "Dreamcast") == NULL);
 }
 
 /* the menu's frame over the stopped game */

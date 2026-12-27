@@ -17,7 +17,9 @@ for GOV in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
     echo performance > "$GOV" 2>/dev/null
 done
 # Test build: the log is on; an empty file named "nolog" in the game folder stops it.
+MODE=arcade            # package.sh makes mvc2_dc.sh from this script: MODE=dc, the Dreamcast version
 LOG="${GAME_DIR}/mvc2.log"
+[ "$MODE" = dc ] && LOG="${GAME_DIR}/mvc2_dc.log"
 [ -e "${GAME_DIR}/nolog" ] && LOG=/dev/null
 echo "governor: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null)" > "$LOG"
 echo "stack limit: $(ulimit -s), $(grep -E 'MemAvailable|MemFree' /proc/meminfo 2>/dev/null | head -1)" >> "$LOG"
@@ -43,9 +45,9 @@ done
 MVC2_FREEPLAY="${MVC2_FREEPLAY:-1}"; export MVC2_FREEPLAY
 # Frame timing every few seconds in the log (a test build; comment out for a release).
 MVC2_STATS="${MVC2_STATS:-300}"; export MVC2_STATS
-HOME="$GAME_DIR" ./"$BIN_NAME" --arcade "$@" >> "$LOG" 2>&1
+HOME="$GAME_DIR" ./"$BIN_NAME" "--$MODE" "$@" >> "$LOG" 2>&1
 EXIT_CODE=$?
 for D in $CLOCKS; do echo "${D##*=}" > "${D%=*}/governor" 2>/dev/null; done
 echo "${BIN_NAME} exit code: $EXIT_CODE (128 + n: killed by signal n)" >> "$LOG"
-unset BIN_NAME GAME_DIR DIR GOV LOG HOLD P D WAS CLOCKS
+unset BIN_NAME GAME_DIR DIR GOV LOG MODE HOLD P D WAS CLOCKS
 exit "$EXIT_CODE"

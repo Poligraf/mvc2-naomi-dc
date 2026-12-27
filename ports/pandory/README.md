@@ -9,6 +9,8 @@ cmake --build build-gl --target mvc2
 sh ports/pandory/package.sh build-gl dist        # dist/mvc2.zip, unpacked onto the root of the card
 ```
 
+`package.sh` makes the Dreamcast version's launcher (`mvc2_dc.sh`) from `launcher/mvc2.sh`; one binary plays both.
+
 The released build is also optimised with a profile, which is recorded from a run with your own ROM: `ports/pandory/pgo.sh`.
 
 What is where: `ports/port/pandory/` has the picture (`pandory_gl.c`, `pg_front.c`, `pg_back.c`, `pandory_scale.h`), the sound, the ROM

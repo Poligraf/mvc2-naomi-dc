@@ -13,6 +13,7 @@ uint64_t mister_us(void) { static uint64_t t; return t += 16800; }
 int snd_volume(void) { return vol; }
 void snd_set_volume(int v) { vol = v; }
 void snd_save_volume(int v) { vol = v; saves++; }
+void pandory_unpack_show(uint32_t d, uint32_t t) { (void)d; (void)t; }
 static int wr;
 static void send(int code, int value) {
     struct input_event e;
@@ -86,18 +87,20 @@ static void starts(void) {
 static void menu(void) {
     int i;
 #define TAP(k) (pandory_menu_keys(k) | pandory_menu_keys(0) << 4)
-    vol = 100; pandory_menu_open();
+    vol = 100; pandory_menu_open(1);
     for (i = 0; i < 40; i++) CHECK(pandory_menu_keys(PM_OK | PM_CLOSE) == PM_STAY, "a key held as the menu opens is a press");
     pandory_menu_keys(0);
     CHECK(TAP(PM_OK) == PM_RESUME, "A on RESUME");
-    pandory_menu_open(); pandory_menu_keys(0); CHECK(TAP(PM_CLOSE) == PM_RESUME && saves == 0, "Start closes, nothing saved");
-    pandory_menu_open(); pandory_menu_keys(0); TAP(PM_DOWN); CHECK(TAP(PM_LEFT) == PM_STAY && vol == 95 && saves == 0, "volume down: %d", vol);
+    pandory_menu_open(1); pandory_menu_keys(0); CHECK(TAP(PM_CLOSE) == PM_RESUME && saves == 0, "Start closes, nothing saved");
+    pandory_menu_open(1); pandory_menu_keys(0); TAP(PM_DOWN); CHECK(TAP(PM_LEFT) == PM_STAY && vol == 95 && saves == 0, "volume down: %d", vol);
     TAP(PM_RIGHT); TAP(PM_RIGHT); CHECK(vol == 100, "volume's top: %d", vol);
     for (i = 0; i < 400; i++) pandory_menu_keys(PM_LEFT);
     CHECK(vol == 0, "held left: %d", vol); pandory_menu_keys(0);
     CHECK(TAP(PM_OK) == PM_STAY, "A on VOLUME"); TAP(PM_CLOSE); CHECK(saves == 1, "saved once: %d", saves);
-    pandory_menu_open(); pandory_menu_keys(0); TAP(PM_DOWN); TAP(PM_DOWN); CHECK(TAP(PM_OK) == PM_SETTINGS, "the settings");
-    pandory_menu_open(); pandory_menu_keys(0); TAP(PM_UP); CHECK(TAP(PM_OK) == PM_QUIT, "quit");
+    pandory_menu_open(1); pandory_menu_keys(0); TAP(PM_DOWN); TAP(PM_DOWN); CHECK(TAP(PM_OK) == PM_SETTINGS, "the settings");
+    pandory_menu_open(1); pandory_menu_keys(0); TAP(PM_UP); CHECK(TAP(PM_OK) == PM_QUIT, "quit");
+    pandory_menu_open(0); pandory_menu_keys(0); TAP(PM_DOWN); TAP(PM_DOWN); CHECK(TAP(PM_OK) == PM_QUIT, "the Dreamcast's menu has no settings");
+    pandory_menu_open(0); pandory_menu_keys(0); TAP(PM_UP); TAP(PM_UP); TAP(PM_LEFT); CHECK(vol == 0 && TAP(PM_OK) == PM_STAY, "up over the settings");
 }
 
 static void place(void) {

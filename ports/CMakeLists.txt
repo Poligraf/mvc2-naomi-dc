@@ -54,6 +54,9 @@ if(MVC2_NET_SAN)
     set(NET_SAN -fsanitize=address,undefined -fno-omit-frame-pointer)
 endif()
 option(MVC2_DC_HOLD "PC, Linux and MiSTer: the Dreamcast disc read into memory as the game starts (port/sdl/disc_hold.c)" ON)
+if(MVC2_PANDORY)
+    set(MVC2_DC_HOLD OFF)       # 256 MB: the disc's files are unpacked on the card and read as they are needed
+endif()
 # the fight's state sent over UDP as OSC (port/sdl/osc.c, OSC.md), on the PC, Linux and the MiSTer
 option(MVC2_OSC "the fight's state sent over UDP as OSC (PC, Linux and MiSTer)" ON)
 if(NINTENDO_3DS OR PSP)

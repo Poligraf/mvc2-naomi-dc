@@ -691,7 +691,7 @@ int dc_gd_mount(const char* disc_path) {
     if (!chd_ok && (in_place == NULL || atoi(in_place) == 0)) {
         files = "1";
     }
-#elif defined(MVC2_MISTER)
+#elif defined(MVC2_MISTER) && !defined(MVC2_PANDORY)
     int chd_ok = chd == NULL || atoi(chd) != 0;
 #else
     int chd_ok = chd != NULL ? atoi(chd) != 0 : chd_in_place;

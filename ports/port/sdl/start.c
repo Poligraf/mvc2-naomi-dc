@@ -3,6 +3,9 @@
  */
 
 #include <stdio.h>
+#ifdef MVC2_PANDORY
+#include <sys/statvfs.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -552,7 +555,23 @@ static int unpack_disc(const char* dir) {
     psp_unpack_screen(NULL);
 #elif defined(MVC2_MISTER)
     unpacking = image != NULL ? image : "";
+#ifdef MVC2_PANDORY
+    /* 212 MB of files; without room for them, or if it fails, the image is read in place, whose loads are slower */
+    {
+        struct statvfs v;
+        unsigned long long room = statvfs(dir, &v) == 0 ? (unsigned long long)v.f_bavail * v.f_frsize : ~0ull;
+        err = room < (240ull << 20) ? "less than 240 MB free on the card" : dc_image_unpack(dir, unpack_progress);
+    }
+    if (err != NULL && image != NULL) {
+        dc_gd_chd_in_place();
+        if (dc_gd_mount(dir)) {
+            host_log("disc: %s not unpacked (%s): read in place", image, err);
+            return 1;
+        }
+    }
+#else
     err = dc_image_unpack(dir, unpack_progress);
+#endif
 #else
     snprintf(progress_text, sizeof progress_text,
              "THE DISC'S FILES ARE UNPACKED FROM %.60s (210 MB), SO THE GAME CAN READ THEM QUICKLY. THIS HAPPENS ONLY "

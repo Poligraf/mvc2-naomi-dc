@@ -13,7 +13,11 @@
 #include "naomi_host.h"
 
 #define SLOTS 4
+#ifdef MVC2_PANDORY
+#define MOST 0x20000        /* the Dreamcast's memory card too (dc_vmu.c) */
+#else
 #define MOST 4096
+#endif
 
 static struct {
     char name[256];
@@ -104,6 +108,10 @@ void mister_save_flush(void) {
         t.tv_sec += 3;
         if (pthread_timedjoin_np(writer, NULL, &t) != 0) {
             host_log("saves: still being written at the exit");
+#ifdef MVC2_PANDORY
+        } else {
+            quit = 0;       /* the game started again saves on the thread again */
+#endif
         }
         started = 0;
     }
