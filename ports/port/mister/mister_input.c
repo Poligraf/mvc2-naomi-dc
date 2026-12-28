@@ -54,6 +54,22 @@ static int bit(const unsigned long* bits, int n) {
     return (bits[n / (8 * sizeof(long))] >> (n % (8 * sizeof(long)))) & 1;
 }
 
+/* what an input device is to the game, by the keys it says it has */
+enum { KIND_NONE, KIND_PAD, KIND_KEYBOARD };
+static int kind(const unsigned long* keys, const char* name) {
+#ifdef MVC2_PANDORY
+    /* the cabinet's own buttons: a keyboard with those keys only. It has no Enter, which the test below asks for: the
+       game was deaf to the cabinet and heard a USB keyboard only */
+    if (strcmp(name, "gpio-keys") == 0 || (bit(keys, KEY_A) && bit(keys, KEY_1) && !bit(keys, BTN_SOUTH))) {
+        return KIND_KEYBOARD;
+    }
+#endif
+    if (bit(keys, BTN_SOUTH) || bit(keys, BTN_JOYSTICK) || bit(keys, BTN_TRIGGER_HAPPY1)) {
+        return KIND_PAD;
+    }
+    return bit(keys, KEY_A) && bit(keys, KEY_ENTER) ? KIND_KEYBOARD : KIND_NONE;
+}
+
 static void add(const char* path) {
     unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1], abs[ABS_MAX / (8 * sizeof(long)) + 1];
     char name[128] = "";
@@ -81,9 +97,8 @@ static void add(const char* path) {
     memset(d, 0, sizeof *d);
     d->fd = fd;
     snprintf(d->path, sizeof d->path, "%s", path);
-    if (bit(keys, BTN_SOUTH) || bit(keys, BTN_JOYSTICK) || bit(keys, BTN_TRIGGER_HAPPY1)) {
-        d->pad = 1;
-    } else if (!bit(keys, KEY_A) || !bit(keys, KEY_ENTER)) {
+    d->pad = kind(keys, name) == KIND_PAD;
+    if (kind(keys, name) == KIND_NONE) {
         close(fd);      /* neither a pad nor a keyboard (a mouse, the power button) */
         if (nrefused < 32) {
             snprintf(refused[nrefused++], sizeof refused[0], "%s", path);

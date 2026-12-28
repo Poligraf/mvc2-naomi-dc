@@ -13,6 +13,7 @@ one() { # name, file, sed
     [ "$c" -gt 0 ] && echo "$1: caught ($c FAIL lines)" || echo "$1: NOT CAUGHT"
 }
 while IFS='|' read -r name file cmd; do one "$name" "$file" "$cmd" & done > "$O/all" <<'L'
+deaf to the cabinet's buttons|mister/mister_input.c|s/strcmp(name, "gpio-keys") == 0 || (bit(keys, KEY_A) \&\& bit(keys, KEY_1)/(bit(keys, KEY_A) \&\& bit(keys, KEY_ENTER)/
 assists swapped|mister/mister_input.c|s/{ KEY_A, 0, JVS_B3 }/{ KEY_A, 0, JVS_B6 }/
 N does nothing|mister/mister_input.c|s/{ KEY_N, 1, JVS_B6 },//
 Start held back 2 frames|pandory/pandory_start.h|s/START_HOLD = 6/START_HOLD = 2/;s/s->dead\[i\] = 1;/s->dead[i] = 1; s->on[i] = 1;/

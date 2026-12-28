@@ -45,6 +45,26 @@ static void keys(void) {
     for (p = 0; p < 2; p++) { send(p ? KEY_6 : KEY_5, 1); in = rd1(); CHECK(in.coin, "coin %d", p + 1); in = rd1(); CHECK(!in.coin, "coin %d twice", p + 1); send(p ? KEY_6 : KEY_5, 0); rd1(); }
 }
 
+/* which devices the game listens to, by their keys: the cabinet's buttons have no Enter (the game was deaf to them) */
+static void kinds(void) {
+    static const int cab[] = { KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_1, KEY_5, KEY_2, KEY_6,
+        KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END, KEY_K, KEY_L, KEY_M, KEY_N, KEY_O, KEY_P };
+    unsigned long k[KEY_MAX / (8 * sizeof(long)) + 1]; int i;
+#define SET(c) (k[(c) / (8 * sizeof(long))] |= 1ul << ((c) % (8 * sizeof(long))))
+    memset(k, 0, sizeof k);
+    CHECK(kind(k, "gpio-keys") == KIND_KEYBOARD, "the cabinet's buttons by name");
+    CHECK(kind(k, "Power Button") == KIND_NONE, "a device with no keys");
+    for (i = 0; i < (int)(sizeof cab / sizeof cab[0]); i++) SET(cab[i]);
+    CHECK(kind(k, "gpio-keys") == KIND_KEYBOARD, "the cabinet's buttons");
+    CHECK(kind(k, "another box's buttons") == KIND_KEYBOARD, "the cabinet's buttons by their keys");
+    for (i = 1; i < 120; i++) SET(i);
+    CHECK(kind(k, "K103C") == KIND_KEYBOARD, "a USB keyboard");
+    memset(k, 0, sizeof k); SET(KEY_POWER); CHECK(kind(k, "Power Button") == KIND_NONE, "the power button");
+    memset(k, 0, sizeof k); SET(BTN_LEFT); SET(BTN_RIGHT); CHECK(kind(k, "Mouse") == KIND_NONE, "a mouse");
+    memset(k, 0, sizeof k); SET(BTN_SOUTH); SET(BTN_START); CHECK(kind(k, "Pad") == KIND_PAD, "a pad");
+    memset(k, 0, sizeof k); SET(BTN_JOYSTICK); CHECK(kind(k, "Stick") == KIND_PAD, "a stick");
+}
+
 static void starts(void) {
     int p, len, gap, i;
     for (p = 0; p < 2; p++) for (len = 0; len <= 30; len++) {       /* 0: down and up between two frames */
@@ -123,7 +143,7 @@ int main(void) {
     int fd[2];
     if (pipe2(fd, O_NONBLOCK)) return 2;
     wr = fd[1]; devs[0].fd = fd[0]; ndevs = 1; next_scan = ~0ull; joy_tried = 1;
-    keys(); starts(); menu(); place();
+    kinds(); keys(); starts(); menu(); place();
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "ALL PASS", checks, fails);
     return fails != 0;
 }

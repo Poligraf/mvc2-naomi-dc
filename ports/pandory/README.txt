@@ -24,7 +24,7 @@ CONTROLS (player 1 / player 2)
   Light punch: E / O       Heavy punch: B / L
   Light kick:  F / P       Heavy kick:  C / M
   Assist 1:    A / K       Assist 2:    D / N      (the columns of the cabinet's Mortal Kombat layout)
-  Start: 1 / 2     Coin: 5 / 6 (the launcher starts the game in free play: Start alone is enough)
+  Start: 1 / 2     No coin or Select is needed: the arcade game is on free play, Start alone starts it.
   Menu: press 1 and 2 together. The game stops. Up and Down move, A (or K) chooses, Left and Right change the volume,
         Start, or 1 and 2 together, closes. In it: Resume, Volume, Arcade settings (difficulty, damage, timer...), Quit.
         The Dreamcast version has its settings in its own OPTION MODE instead.
@@ -40,7 +40,7 @@ FILES IT CREATES
 
 SWITCHES (set in roms_pandory/scripts/mvc2.sh or mvc2_dc.sh)
   MVC2_SCALE=fit    on a screen larger than 640x480: as large as fits (integer: whole sizes only; stretch: all of it)
-  MVC2_FREEPLAY=0   coins needed        MVC2_STATS=300   frame timing in the log every 300 frames
+  MVC2_FREEPLAY=0   coins needed (5 / 6) MVC2_STATS=300   frame timing in the log every 300 frames
   MVC2_PIPE=0       draw on the game's thread    MVC2_GL_CPU=n    pin the drawing thread to core n
   MVC2_SHOW=0       make and show the picture on one thread    MVC2_MERGE=0    do not join draws
   MVC2_MARGIN=1500  start each frame this many us before it must (2500): less is quicker buttons

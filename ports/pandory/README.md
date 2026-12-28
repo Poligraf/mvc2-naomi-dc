@@ -22,5 +22,6 @@ Tests, on a PC:
 | | |
 |---|---|
 | `tests/cabinet_test.sh`, `tests/cabinet_test.sh mutants` | every cabinet key as key events, Start, 1+2, the menu, the picture's place |
+| `tests/device_test.sh BINARY arcade\|dc DATA OUT` | the whole game under qemu with a stand-in for the cabinet's button device: opened, Start alone taken by the game, Start + D quits |
 | `tests/pgreplay/` (its README.txt) | the picture, the screen sizes and the threads; needs files made from your ROM |
 | `MVC2_KEYS=n:code:down,...` | keys for the game itself under qemu, at the nth read of the input |
